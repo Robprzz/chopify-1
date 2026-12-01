@@ -4,6 +4,7 @@ Local files are never copied. Long URL sources download audio for discovery
 (or a low-resolution video when there is no audio) and later download only the
 selected video sections. Everything uses yt-dlp/ffprobe locally.
 """
+import studio_fs
 import json
 import os
 import shutil
@@ -266,7 +267,7 @@ def download_visual_discovery(url, workdir, runner=None):
     with tempfile.TemporaryDirectory(prefix=".discovery-", dir=workdir) as directory:
         media = _download_visual_discovery(url, Path(directory), runner)
         target = Path(workdir) / media.name
-        media.replace(target)
+        studio_fs.replace(media, target)
         return target
 
 
@@ -297,7 +298,7 @@ def download_discovery(url, workdir, meta=None, runner=None):
     with tempfile.TemporaryDirectory(prefix=".discovery-", dir=workdir) as directory:
         media, kind = _download_discovery(url, Path(directory), meta, runner)
         target = Path(workdir) / media.name
-        media.replace(target)
+        studio_fs.replace(media, target)
         return target, kind
 
 
@@ -329,7 +330,7 @@ def _download(url, out_path, fmt, runner=None, timeout=None, extra=()):
         return _download_file(url, out_path, fmt, runner, timeout, extra)
     with tempfile.TemporaryDirectory(prefix=".section-", dir=out_path.parent) as directory:
         media = _download_file(url, Path(directory) / out_path.name, fmt, runner, timeout, extra)
-        media.replace(out_path)
+        studio_fs.replace(media, out_path)
         return out_path
 
 

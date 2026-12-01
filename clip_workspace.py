@@ -1,4 +1,5 @@
 """Clip copy, local artwork and reproducible derivatives."""
+import studio_fs
 from functools import lru_cache
 import hashlib
 import json
@@ -401,7 +402,7 @@ class Clips:
             for suffix in (".meta.json", ".ass", ".srt", ".png", ".mp4"):
                 artifact = output.with_suffix(suffix)
                 if artifact.is_file():
-                    artifact.replace(path.parent / artifact.name)
+                    studio_fs.replace(artifact, path.parent / artifact.name)
         delivered = path.parent / output.name
         record = {"path": str(delivered), "artifacts": export_cache.artifacts(delivered)}
         with self.calendar.connect(write=True) as db:

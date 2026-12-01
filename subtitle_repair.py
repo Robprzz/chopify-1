@@ -1,4 +1,5 @@
 """Local background diagnosis and non-destructive repair of finished clips."""
+import studio_fs
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
@@ -234,7 +235,7 @@ def _rebuild(root, media, project, folder, draft, *, preview, export_id=None, ch
             raise quality.SubtitleError("El MP4 corregido no superó la verificación de sincronización audiovisual.")
         if preview:
             name = f"preview-{tag}.mp4"
-            remuxed.replace(folder / name)
+            studio_fs.replace(remuxed, folder / name)
             return {"preview": name}
         metadata = projects.read_json(out.with_suffix(".meta.json"))
         metadata["subtitles"]["media_hash"] = quality.artifact_hash(remuxed)
@@ -244,7 +245,7 @@ def _rebuild(root, media, project, folder, draft, *, preview, export_id=None, ch
             if field in meta:
                 metadata[field] = meta[field]
         projects.atomic_json(out.with_suffix(".meta.json"), metadata)
-        remuxed.replace(out)
+        studio_fs.replace(remuxed, out)
         result = quality.diagnose(out)
         if result["errors"]:
             raise quality.SubtitleError("El render corregido no superó la validación. " + result["errors"][0])
@@ -252,8 +253,8 @@ def _rebuild(root, media, project, folder, draft, *, preview, export_id=None, ch
             check()
         destination = folder if project.startswith("live/") and not export_id else media.parent
         for suffix in (".srt", ".ass", ".meta.json", ".png"):
-            out.with_suffix(suffix).replace((destination / out.name).with_suffix(suffix))
-        out.replace(destination / out.name)
+            studio_fs.replace(out.with_suffix(suffix), (destination / out.name).with_suffix(suffix))
+        studio_fs.replace(out, destination / out.name)
         return {"export": out.name, "in_repair_folder": destination == folder}
 
 

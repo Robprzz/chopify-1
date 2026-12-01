@@ -1,6 +1,7 @@
 """Durable production of clips from closed Live segments."""
 from __future__ import annotations
 
+import studio_fs
 from collections import Counter
 from contextlib import contextmanager, redirect_stdout
 import json
@@ -412,7 +413,7 @@ class Pipeline:
                         temporary = target.with_suffix(".tmp")
                         try:
                             shutil.copyfile(path, temporary)
-                            temporary.replace(target)
+                            studio_fs.replace(temporary, target)
                         finally:
                             temporary.unlink(missing_ok=True)
                 size += segment_size
@@ -547,7 +548,7 @@ class Pipeline:
         if not source.exists():
             temp = directory / "stitching.mp4"
             live_clips.stitch([directory / item[0] for item in media], temp, runner=self._stitch)
-            temp.replace(source)
+            studio_fs.replace(temp, source)
         duration, tracks = quality.probe_media(source)
         self._verify_tracks(tracks, duration)
         expected_source = media[-1][2] - media[0][1]
@@ -593,7 +594,7 @@ class Pipeline:
         promoted = {}
         for kind, path in sorted(files.items(), key=lambda item: item[0] == "mp4"):
             final = clips / path.name
-            path.replace(final)
+            studio_fs.replace(path, final)
             promoted[kind] = str(final)
         # Keep this source in the queue's own directory so the quota accounts
         # for retained inputs and repaired versions can find it after a restart.

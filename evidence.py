@@ -4,6 +4,7 @@ The timeline is one value per second of mono 16 kHz audio. It is built once per
 source, cached as ``audio_features.npz``, and reused for every candidate. Nothing
 here leaves the machine or calls a network service.
 """
+import studio_fs
 from dataclasses import dataclass
 import json
 import math
@@ -327,7 +328,7 @@ def save_timeline(timeline, path, identity=""):
         payload["baseline"] = np.asarray(timeline.baseline, dtype=np.float32)
     with open(temp, "wb") as handle:
         np.savez_compressed(handle, **payload)
-    temp.replace(path)
+    studio_fs.replace(temp, path)
 
 
 def load_timeline(path, identity=None):

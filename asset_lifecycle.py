@@ -1,4 +1,5 @@
 """Recoverable local trash and explicitly confirmed purges of owned media."""
+import studio_fs
 import json
 import os
 from pathlib import Path
@@ -39,7 +40,7 @@ def _write(root, items):
         try:
             temporary.write(json.dumps(items, ensure_ascii=False).encode("utf-8"))
             temporary.close()
-            draft.replace(target)
+            studio_fs.replace(draft, target)
         finally:
             temporary.close()
             draft.unlink(missing_ok=True)
@@ -203,7 +204,7 @@ def _recover_stage(root, stage, remaining):
                 _safe_path(root, staged)
                 if original.exists() or original.is_symlink():
                     raise ValueError("No se puede reemplazar un archivo durante la recuperación.")
-                staged.replace(original)
+                studio_fs.replace(staged, original)
         journal.unlink()
         stage.rmdir()
     else:
@@ -255,13 +256,13 @@ def purge(root, ids, confirmation):
         for i, target in enumerate(targets):
             _safe_path(root, target)
             destination = stage / str(i)
-            target.replace(destination)
+            studio_fs.replace(target, destination)
             moved.append((target, destination))
         removed_projects = {row["project"] for row in selected if row["file"] is None}
         _write(root, [row for row in items if row["id"] not in ids and row["project"] not in removed_projects])
     except (OSError, ValueError):
         for target, destination in reversed(moved):
-            destination.replace(target)
+            studio_fs.replace(destination, target)
         journal.unlink()
         stage.rmdir()
         raise

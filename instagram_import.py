@@ -1,4 +1,5 @@
 """Anonymous import of an MP4 explicitly advertised by a public Instagram post."""
+import studio_fs
 from contextlib import closing
 import http.client
 from html.parser import HTMLParser
@@ -326,7 +327,7 @@ def import_video(url, folder, limits, progress):
             info = verify_mp4(temp, limits["max_seconds"], _run)
             cancel()
             ready = folder / "instagram.mp4"
-            os.replace(temp, ready)
+            studio_fs.replace(temp, ready)
             return ready, {**meta, **info, "source": url, "size": done, "estimated_size": done,
                            "long": False, "url": True, "media_kind": "video", "render_from_sections": False}
     except ValueError:

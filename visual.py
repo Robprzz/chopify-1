@@ -5,6 +5,7 @@ scene/UI change, face presence, and face motion with OpenCV. Nothing here leaves
 the machine. Candidate ranges are analyzed only after the audio shortlist, and
 results are cached by source identity and range.
 """
+import studio_fs
 from dataclasses import dataclass
 import hashlib
 import json
@@ -277,7 +278,7 @@ def save_features(features, path, identity=""):
         payload["baseline"] = np.asarray(features.baseline, dtype=np.float32)
     with open(temp, "wb") as handle:
         np.savez_compressed(handle, **payload)
-    temp.replace(path)
+    studio_fs.replace(temp, path)
 
 
 def load_features(path, identity=None):

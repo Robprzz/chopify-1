@@ -16,6 +16,7 @@ No external/paid APIs. ffmpeg + OpenCV only. Usage:
                            [--tighten] [--loudnorm] [--preview]
 Output directory (default ./clips) can also be set with $CHOPIFY_OUT.
 """
+import studio_fs
 import sys
 import os
 import re
@@ -348,7 +349,7 @@ def _make_detector(workdir, allow_download=True):
                                 break
                             target.write(block)
                     project_cancel.check()
-                    pending.replace(model)
+                    studio_fs.replace(pending, model)
             else:
                 urllib.request.urlretrieve(YUNET_URL, str(model))
         except Exception as e:
@@ -914,7 +915,7 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
                     try:
                         diagnostic.mkdir(exist_ok=True)
                         if diagnostic.resolve() == diagnostic:
-                            temporary.replace(diagnostic / "last-rejected.mp4")
+                            studio_fs.replace(temporary, diagnostic / "last-rejected.mp4")
                             print("MP4 rechazado conservado en .vertical-diagnostic/last-rejected.mp4.", flush=True)
                     except OSError:
                         print("No se pudo conservar el MP4 rechazado.", flush=True)
@@ -944,7 +945,7 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
             motion["applied"] = mode
         progress.check()
         staged = Path(staging) / out.name
-        temporary.replace(staged)
+        studio_fs.replace(temporary, staged)
         progress.update("metadata")
         srt = captions.write_srt(cap_words, start, start + dur, staged.with_suffix(".srt"), groups=groups)
         ass = scratch / "_caption.ass"
@@ -990,8 +991,8 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
             for sidecar in (".srt", ".ass", ".png", ".meta.json"):
                 item = staged.with_suffix(sidecar)
                 if item.is_file():
-                    item.replace(out.with_suffix(sidecar))
-            staged.replace(out)
+                    studio_fs.replace(item, out.with_suffix(sidecar))
+            studio_fs.replace(staged, out)
 
         if preview:
             promote()

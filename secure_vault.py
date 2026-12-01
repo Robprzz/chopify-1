@@ -1,4 +1,5 @@
 """Chopify secrets protected by Windows DPAPI in the current user's profile."""
+import studio_fs
 import ctypes
 import json
 import os
@@ -23,7 +24,7 @@ def atomic_bytes(path, data):
             output.write(data)
             output.flush()
             os.fsync(output.fileno())
-        os.replace(temporary, path)
+        studio_fs.replace(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
 

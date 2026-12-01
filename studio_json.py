@@ -1,4 +1,5 @@
 """Strict JSON for local Studio state and numeric analysis results."""
+import studio_fs
 import json
 from pathlib import Path
 import tempfile
@@ -31,7 +32,7 @@ def write(path, data, *, indent=2):
         try:
             handle.write(payload)
             handle.close()
-            temporary.replace(path)
+            studio_fs.replace(temporary, path)
         finally:
             handle.close()
             temporary.unlink(missing_ok=True)

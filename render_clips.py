@@ -613,6 +613,20 @@ class WatermarkRenderFailure(RenderFailure, watermark.WatermarkError):
     pass
 
 
+def format_spans(spans):
+    """Freeze intervals as 'start-end (duration)' in seconds; never includes paths."""
+    if not spans:
+        return "ninguno"
+    return ", ".join(f"{float(a):.3f}-{float(b):.3f}s ({float(b) - float(a):.3f}s)" for a, b in spans)
+
+
+def motion_report(excess, spans, source_spans):
+    return ("Control de movimiento (diagnóstico):\n"
+            f"  excess: {format_spans(excess)}\n"
+            f"  spans (salida): {format_spans(spans)}\n"
+            f"  source_spans (fuente): {format_spans(source_spans)}")
+
+
 def sanitized_stderr(stderr, paths):
     if isinstance(stderr, bytes):
         stderr = stderr.decode("utf-8", "backslashreplace")
@@ -925,6 +939,7 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
                     source_spans = smart_camera.freeze_spans(render_src, local_start, dur, timeout)
                 excess = smart_camera.excess_freezes(spans, source_spans or [])
                 if excess:
+                    print(motion_report(excess, spans, source_spans or []), file=sys.stderr, flush=True)
                     raise smart_camera.MotionError(
                         "Control de movimiento: pausas no explicadas por la fuente.", excess)
                 return {**evidence, "freeze_spans": spans[:50], "source_freeze_spans": (source_spans or [])[:50],

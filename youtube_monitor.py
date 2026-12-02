@@ -149,14 +149,18 @@ class Atom:
         raw = self.request("/feeds/videos.xml?channel_id=" + channel)
         if re.search(br"<!\s*(?:DOCTYPE|ENTITY)", raw, re.I):
             raise FeedError("El feed público no tiene un formato Atom válido.")
+        def same(value):
+            # Real feeds publish the channelId without the "UC" prefix.
+            return value == channel or (value is not None and "UC" + value == channel)
+
         try:
             root = ET.fromstring(raw)
-            if root.tag != ATOM + "feed" or root.findtext(YT + "channelId") != channel:
+            if root.tag != ATOM + "feed" or not same(root.findtext(YT + "channelId")):
                 raise ValueError
             items = []
             for entry in root.findall(ATOM + "entry")[:40]:
                 video = entry.findtext(YT + "videoId") or ""
-                if not VIDEO.fullmatch(video) or entry.findtext(YT + "channelId") != channel:
+                if not VIDEO.fullmatch(video) or not same(entry.findtext(YT + "channelId")):
                     continue
                 try:
                     date = datetime.fromisoformat(entry.findtext(ATOM + "published") or "")

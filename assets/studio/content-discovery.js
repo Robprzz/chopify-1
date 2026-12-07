@@ -72,6 +72,7 @@ function discoveryVideoCard(item, index) {
       <button type="button" data-discovery-action="open" data-discovery-index="${index}">Vista previa y revisión</button>
       ${["inbox","discarded"].includes(item.state) ? `<button type="button" data-discovery-action="save" data-discovery-index="${index}">Guardar</button>` : ""}
       ${item.state !== "discarded" ? `<button type="button" data-discovery-action="discard" data-discovery-index="${index}">Descartar</button>` : ""}
+      ${!item.project ? `<button type="button" data-discovery-action="pilot" data-discovery-index="${index}" title="Aplica las reglas del piloto a este video aunque se detectara antes de activarlo">Enviar al piloto</button>` : ""}
     </div>
   </article>`;
 }
@@ -158,8 +159,65 @@ async function discoveryTab(tab) {
   else {
     await discoveryLoadSources();
     discoveryRenderRules(await api(discoveryBase + "/rules"));
+    discoveryPilotRender(await api(discoveryBase + "/autopilot"));
   }
 }
+
+const discoveryPilotForm = $("#discovery-autopilot-form");
+const discoveryPilotStates = {queued:"En cola", running:"Procesando", retrying:"Reintento programado",
+  ready:"Clips listos para revisión", failed:"Error", skipped:"Excluido", cancelled:"Cancelado"};
+
+function discoveryPilotRender({settings, channels, jobs}) {
+  const form = discoveryPilotForm.elements;
+  form.enabled.checked = settings.enabled;
+  form.threshold.value = settings.threshold;
+  form.daily_max.value = settings.daily_max;
+  form.max_duration.value = Math.round(settings.max_duration / 60);
+  form.min_free_gb.value = settings.min_free_gb;
+  $("#discovery-autopilot-status").textContent = settings.status ||
+    (settings.enabled ? `Activo desde ${discoveryDate(settings.enabled_at, true)}.` : "Piloto desactivado.");
+  $("#discovery-autopilot-channels").innerHTML = channels.map(channel => `<form class="workspace-card discovery-form" data-pilot-channel="${escapeHTML(channel.id)}">
+    <h3>${escapeHTML(channel.name)}</h3>
+    <label><input name="enabled" type="checkbox" ${channel.pilot ? "checked" : ""} /> Piloto activo en este canal</label>
+    <label>Nota de autorización (obligatoria)<input name="note" maxlength="500" value="${escapeHTML(channel.pilot_note || "")}" /></label>
+    ${channel.pilot_authorized_at ? `<p class="muted">Autorizado el ${escapeHTML(discoveryDate(channel.pilot_authorized_at, true))}</p>` : ""}
+    <button type="submit">Guardar canal</button></form>`).join("");
+  $("#discovery-autopilot-jobs").innerHTML = jobs.length ? jobs.map(job => `<article class="workspace-card">
+    <h3>${escapeHTML(job.title)}</h3>
+    <p>${escapeHTML(discoveryPilotStates[job.state] || job.state)} · Puntuación ${job.justification.score} (umbral ${job.justification.threshold})
+      · Intentos ${job.attempts}${job.project ? " · Proyecto " + escapeHTML(job.project) : ""}</p>
+    ${job.error ? `<p class="is-error">${escapeHTML(job.error)}</p>` : ""}
+    ${["queued", "running", "retrying"].includes(job.state) ? `<button type="button" data-pilot-cancel="${escapeHTML(job.channel)}|${escapeHTML(job.video)}">Cancelar</button>` : ""}
+  </article>`).join("") : `<p class="muted">Sin trabajos del piloto.</p>`;
+}
+
+async function discoveryPilot(path, body) {
+  try {
+    discoveryPilotRender(await api(discoveryBase + "/autopilot/" + path, body));
+    discoveryFeedback("Piloto actualizado.");
+  } catch (error) {
+    discoveryFeedback(error.message, true);
+  }
+}
+
+discoveryPilotForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const form = discoveryPilotForm.elements;
+  discoveryPilot("settings", {enabled:form.enabled.checked, threshold:Number(form.threshold.value),
+    daily_max:Number(form.daily_max.value), max_duration:Number(form.max_duration.value) * 60,
+    min_free_gb:Number(form.min_free_gb.value)});
+});
+$("#discovery-autopilot-channels").addEventListener("submit", event => {
+  event.preventDefault();
+  const form = event.target.closest("[data-pilot-channel]");
+  discoveryPilot("channel", {id:form.dataset.pilotChannel, enabled:form.elements.enabled.checked, note:form.elements.note.value});
+});
+$("#discovery-autopilot-jobs").addEventListener("click", event => {
+  const button = event.target.closest("[data-pilot-cancel]");
+  if (!button) return;
+  const [channel, video] = button.dataset.pilotCancel.split("|");
+  discoveryPilot("cancel", {channel, video});
+});
 
 $("#discovery-weights").innerHTML = Object.entries(discoveryLabels).map(([key,label]) =>
   `<label>${label} (%)<input name="${key}" type="number" min="0" max="100" required /></label>`).join("");
@@ -323,6 +381,13 @@ $("#discovery-list").addEventListener("click", event => {
   if (!item) return;
   const action = button.dataset.discoveryAction;
   if (action === "open") return discoveryOpen(item);
+  if (action === "pilot") {
+    return discoveryRun(async () => {
+      await api(discoveryBase + "/autopilot/request", {channel:item.channel, video:item.id});
+      discoveryFeedback("Video enviado a la cola del piloto automático.");
+      await discoveryBrowse();
+    });
+  }
   discoveryRun(async () => {
     button.disabled = true;
     try {

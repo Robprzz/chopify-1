@@ -41,7 +41,7 @@ DEFAULT_OPTIONS = {"aspect": "16:9", "fit": "cover", "style": "default", "tighte
                    "embed_model": "nomic-embed-text", "brand": None,
                    "layout": "single", "camera_mode": "auto", "centers": [0.25, 0.75], "caption": None,
                    "facecam_box": None, "facecam_height": 0.34, "signature": None,
-                    "template_override": False, "use_watermark": True, "export_profile": "quality",
+                    "template_override": False, "use_watermark": False, "export_profile": "quality",
                     "strict_selection": False, "video_type": "auto", "format": None, "video_type_model": None,
                    **LIVE_DEFAULTS}
 
@@ -269,10 +269,23 @@ def validate_instagram(source, authorization):
     return {"url":url,"authorized":True,"confirmed_at":time.time(),"limits":limits}
 
 
+def signature_by_default(root):
+    import export_settings
+    try:
+        return export_settings.Store(root).read()["signature"]
+    except (OSError, ValueError):
+        return False
+
+
 def init_project(path, source, options, project_id=None, *, instagram=None, monitored=None):
     if not isinstance(source, str) or not source.strip() or len(source) > 8000:
         raise ValueError("Provide a video path or URL.")
+    requested = options.get("signature") if isinstance(options, dict) else None
     options = validate_options(options)
+    if requested is None and options["signature"] is None and options["aspect"] == "9:16" \
+            and signature_by_default(Path(path).parent):
+        # New vertical projects carry Anqora Signature unless the workspace turned it off.
+        options["signature"] = {"template": signature.TEMPLATE_ID, "watermark": False}
     source = source.strip()
     authorization = validate_instagram(source, instagram)
     if authorization:

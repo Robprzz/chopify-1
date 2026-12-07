@@ -12,6 +12,10 @@ git pull --ff-only origin feature/anqora-media-studio-v2
 
 Abre `http://127.0.0.1:8765`. Si usabas `--projects-dir`, vuelve a iniciar Studio con la misma carpeta para recuperar tus proyectos y ajustes. Python, FFmpeg, FFprobe y OpenCV son dependencias existentes. Esta entrega tampoco cambia la instalación de `tzdata` de Automation.
 
+## Comportamiento por defecto
+
+Desde la entrega del piloto automático de Content Discovery, los proyectos nuevos se crean con `use_watermark` desactivado y la plantilla global de exportación también trae la marca desactivada. La configuración del PNG en `.chopify-watermark/` no cambia. Para usar la marca, actívala en el proyecto o en la plantilla global. Los proyectos existentes y los clips ya exportados conservan su configuración. Más detalles en [Content Discovery](CONTENT-DISCOVERY.md).
+
 ## Configurar y comprobar el PNG
 
 1. Abre **Marca de agua**, elige un PNG de hasta 2 MiB y 2048 × 2048 y marca **Activar marca de agua**. La imagen puede tener transparencia.

@@ -14,6 +14,38 @@ Content Discovery organiza publicaciones recientes de canales de YouTube para re
 
 Con **Solo descubrir**, el monitor almacena título, fecha y descripción pública cuando están disponibles. La consulta no inicia yt-dlp, Whisper, FFmpeg ni crea proyectos. Los canales existentes mantienen su modalidad de producción hasta que la cambies. Si eliges **Descubrir y producir** para un canal, se aplican las reglas y la autorización de **Canales monitoreados**. Activar esta modalidad no encola retroactivamente lo descubierto.
 
+## Piloto automático
+
+El piloto es opcional y está **desactivado por defecto**. Se configura en **Content Discovery → Fuentes → Piloto automático**. Cuando un video recién detectado cumple todas las reglas, Studio crea el proyecto y encola la generación de clips sin pedir confirmación por video. Los clips quedan en el proyecto para revisión y **no se publica nada automáticamente**.
+
+Reglas, todas configurables:
+
+| Regla | Valor por defecto |
+| --- | --- |
+| Interruptor general | Apagado |
+| Umbral de puntuación del ranking editorial | 90 |
+| Máximo de videos automáticos por día (UTC) | 3 |
+| Duración máxima del video | 120 min |
+| Espacio libre mínimo en disco | 20 GB |
+
+- **Autorización por canal:** cada canal tiene su propio interruptor y una nota de autorización obligatoria. Studio guarda la fecha en que se registró. Un canal sin autorización nunca se procesa solo.
+- **Derechos:** el piloto no exige que cada video tenga los derechos confirmados ("cleared"). Un video marcado a mano como "restringido" sigue bloqueado. El flujo manual existente no cambia.
+- **Exclusiones:** quedan fuera los directos en curso o recién terminados, los estrenos o directos programados, los videos ya emitidos como directo o estreno, y los que superan la duración máxima. Para comprobarlo, Studio lee los metadatos públicos con yt-dlp justo antes de crear el proyecto.
+- **Sin duplicados:** nunca se procesa un video que ya tenga proyecto, vínculo con el monitor o una entrada previa en la cola del piloto.
+- **No retroactivo:** solo se evalúan los videos detectados después de activar el piloto y de autorizar el canal. Para incluir un video anterior, pulsa **Enviar al piloto** en su ficha. Se aplican las mismas reglas y queda registrado como solicitud explícita.
+- **Justificación visible:** al aprobarse, la ficha pasa a "Aprobada". Sus notas registran la puntuación, el umbral, las reglas cumplidas y la autorización del canal (nota y fecha).
+- **Cola secuencial:** se procesa un proyecto a la vez y solo cuando Studio no tiene otros trabajos activos. La cola del panel muestra el estado de cada video: en cola, procesando, reintento programado, clips listos, error, excluido o cancelado. Cada trabajo activo tiene un botón **Cancelar**.
+- **Fallos:** si falla la lectura de metadatos, la descarga, la transcripción o el procesamiento, se reintenta hasta 3 intentos en total, con esperas de 1 y 5 minutos. Después, el trabajo queda en estado de error con el mensaje visible y no se reintenta más.
+- **Solo descubrir sigue igual:** con el piloto apagado, o con el canal sin piloto, el monitor no descarga nada ni crea proyectos.
+
+La configuración vive en la misma base `.youtube-monitor.sqlite`. La migración es aditiva: agrega a `channels` las columnas `pilot`, `pilot_note` y `pilot_authorized_at`, y crea las tablas `discovery_autopilot` y `discovery_autopilot_jobs`. Canales, videos, estados y vínculos existentes se conservan.
+
+## Plantilla Signature y marca de agua en clips nuevos
+
+- **Anqora Signature (`anqora-signature-1`)** viene activa por defecto en los proyectos nuevos 9:16, tanto los del piloto como los del flujo normal. Signature requiere 9:16, así que los proyectos en otros formatos siguen sin franjas. Se puede desactivar en un proyecto (opción Signature en sus ajustes) y de forma global con la opción Signature de la plantilla de exportación (`.export-template.json`). Si ya guardaste esa plantilla con Signature desactivada, Studio respeta tu elección.
+- **La marca de agua** queda desactivada por defecto en los proyectos nuevos (`use_watermark`) y en la plantilla global. La imagen PNG y sus ajustes se conservan. Para activarla, marca la opción en el proyecto o en la plantilla global.
+- Los proyectos existentes conservan sus opciones guardadas y los clips ya exportados no se modifican.
+
 ## Ranking editorial
 
 En **Fuentes → Reglas de ranking y temas**, escribe un tema por línea con sus palabras o frases clave, por ejemplo `Energía: energía solar, baterías`. El ranking compara esas expresiones con el título y la descripción, sin distinguir mayúsculas o tildes. Actualidad usa la fecha de publicación y baja linealmente a cero en 14 días. El potencial de conversación y la narrativa usan marcadores observables en los metadatos, como una pregunta en el título o las expresiones `entrevista` y `cronología`.

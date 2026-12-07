@@ -125,6 +125,24 @@
             </form>
             <div id="discovery-source-list" class="discovery-list"></div>
           </div>
+          <details id="discovery-autopilot" class="workspace-card discovery-rules">
+            <summary>Piloto automático</summary>
+            <form id="discovery-autopilot-form" class="discovery-form">
+              <p class="muted">Desactivado por defecto. Crea el proyecto y genera clips para revisión, sin publicar nada. Solo procesa lo detectado después de activarlo y en canales con autorización registrada.</p>
+              <label><input name="enabled" type="checkbox" /> Activar piloto automático</label>
+              <div class="form-grid">
+                <label>Umbral de puntuación<input name="threshold" type="number" min="0" max="100" required /></label>
+                <label>Máximo de videos por día<input name="daily_max" type="number" min="1" max="50" required /></label>
+                <label>Duración máxima (min)<input name="max_duration" type="number" min="1" max="360" required /></label>
+                <label>Espacio libre mínimo (GB)<input name="min_free_gb" type="number" min="1" max="2000" required /></label>
+              </div>
+              <button type="submit" class="primary">Guardar piloto</button>
+              <p id="discovery-autopilot-status" role="status"></p>
+            </form>
+            <div id="discovery-autopilot-channels" class="discovery-list"></div>
+            <h3>Cola del piloto</h3>
+            <div id="discovery-autopilot-jobs" class="discovery-list" aria-live="polite"></div>
+          </details>
           <details class="workspace-card discovery-rules">
             <summary>Reglas de ranking y temas</summary>
             <form id="discovery-rules-form" class="discovery-form">

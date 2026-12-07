@@ -369,7 +369,7 @@ def main():
     ap.add_argument("--export-profile", choices=("fast", "quality"), default="quality")
     ap.add_argument("--template-override", action="store_true")
     ap.add_argument("--strict-selection", action="store_true")
-    ap.set_defaults(use_watermark=True)
+    ap.set_defaults(use_watermark=False)
     render_clips.add_caption_arguments(ap)
     ap.add_argument("--project-job", help=argparse.SUPPRESS)
     args = ap.parse_args()

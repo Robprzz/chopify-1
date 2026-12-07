@@ -28,6 +28,9 @@ import export_settings
 import render_progress
 import youtube_monitor
 import content_discovery
+import discovery_autopilot
+import ingest
+import shutil
 import live_production
 import projects
 import project_cancel
@@ -243,7 +246,65 @@ class Studio:
         self.schedule_thread.start()
         self.channels = youtube_monitor.Monitor(self.root, self._monitor_project, self._monitor_idle, start=False)
         self.discovery = content_discovery.Discovery(self.channels, self.root)
+        self.autopilot = discovery_autopilot.Autopilot(
+            self.discovery, probe=lambda url: ingest.probe_source(url, public_only=True),
+            free_bytes=lambda: shutil.disk_usage(self.root).free, idle=self._monitor_idle,
+            start=self._pilot_project, status=self._pilot_status,
+            retry=lambda ident: self.enqueue(ident, "all"), cancel=self._pilot_cancel)
+        self.autopilot_stop = threading.Event()
+        self.autopilot_thread = threading.Thread(target=self._run_autopilot, name="studio-autopilot", daemon=True)
         self.channels.worker.start()
+        self.autopilot_thread.start()
+
+    def _run_autopilot(self):
+        while not self.autopilot_stop.wait(5):
+            if not self.closing:
+                try:
+                    self.autopilot.tick()
+                except (OSError, ValueError, sqlite3.Error):
+                    continue
+
+    @staticmethod
+    def _monitor_options(channel):
+        """Project options derived from a monitored channel (shared by the monitor and the pilot)."""
+        options = {"device": "auto", "max_clips": channel["maximum"], "preferred_len": channel["preferred"],
+                   "video_type": channel["category"], "template_override": channel["template"] != "inherit"}
+        if channel["template"] == "signature":
+            options.update(aspect="9:16", signature={"template": signature.TEMPLATE_ID, "watermark": False})
+        return options
+
+    def _pilot_project(self, channel, video, ident, justification):
+        with self.lock:
+            if self.closing:
+                raise ValueError("Studio se está cerrando.")
+            folder = projects.project_path(self.root, ident)
+            if folder.resolve() != folder or asset_lifecycle.hidden(self.root, ident):
+                raise ValueError("La ruta de proyecto está protegida o en la papelera.")
+            if (folder / "project.json").exists():
+                raise ValueError("El video ya tiene un proyecto local.")
+            with self.channels.connect() as db:
+                current = self.channels._channel(db, channel)
+                item = self.discovery._video(db, channel, video)
+            stamp = {"channel": channel, "video": video, "published": item["published"],
+                     "authorization": current["pilot_note"], "autopilot": justification}
+            projects.init_project(folder, f"https://www.youtube.com/watch?v={video}",
+                                  self._monitor_options(current), ident, monitored=stamp)
+            self.enqueue(ident, "all")
+
+    def _pilot_status(self, ident):
+        with self.lock:
+            future = self.futures.get(ident)
+            if future is not None and not future.done():
+                return "running"
+            try:
+                return projects.read_project(projects.project_path(self.root, ident))["status"]
+            except (OSError, ValueError, KeyError):
+                return None
+
+    def _pilot_cancel(self, ident):
+        with self.lock:
+            path = projects.project_path(self.root, ident)
+            self.stop_project(ident, path, projects.read_project(path))
 
     def _monitor_idle(self):
         with self.lock:
@@ -283,10 +344,7 @@ class Studio:
             else:
                 if not item["active"] or not item["authorized"]:
                     return "paused", None
-                options = {"device": "auto", "max_clips": item["maximum"], "preferred_len": item["preferred"],
-                           "video_type": item["category"], "template_override": item["template"] != "inherit"}
-                if item["template"] == "signature":
-                    options.update(aspect="9:16", signature={"template": signature.TEMPLATE_ID, "watermark": True})
+                options = self._monitor_options(item)
                 projects.init_project(folder, f"https://www.youtube.com/watch?v={item['id']}", options, ident,
                                       monitored=stamp)
             self.enqueue(ident, "all" if item["render"] else "prepare")
@@ -764,6 +822,7 @@ class Studio:
                     except (OSError, ValueError, KeyError):
                         continue
         self.channels.close()
+        self.autopilot_stop.set()
         for cancel in self.clip_cancels.values():
             cancel.set()
         self.schedule_stop.set()
@@ -849,6 +908,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(self.app.discovery.rules())
             if parts == ["api", "content-discovery", "metrics"]:
                 return self.send_json(self.app.discovery.metrics())
+            if parts == ["api", "content-discovery", "autopilot"]:
+                return self.send_json(self.app.autopilot.snapshot())
             if parts == ["api", "youtube-monitor"]:
                 return self.send_json(self.app.channels.snapshot())
             if parts == ["api", "publishing-assist"]:
@@ -1056,6 +1117,19 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(self.app.discovery.review(body))
                 if parts[2] == "refresh":
                     return self.send_json(self.app.channels.refresh_active(), 202)
+            if len(parts) == 4 and parts[:3] == ["api", "content-discovery", "autopilot"]:
+                pilot = self.app.autopilot
+                if parts[3] == "settings":
+                    pilot.settings(body)
+                elif parts[3] == "channel":
+                    pilot.channel(body)
+                elif parts[3] == "cancel":
+                    pilot.cancel(body.get("channel"), body.get("video"))
+                elif parts[3] == "request":
+                    pilot.request(body.get("channel"), body.get("video"))
+                else:
+                    raise FileNotFoundError
+                return self.send_json(pilot.snapshot())
             if len(parts) == 3 and parts[:2] == ["api", "youtube-monitor"]:
                 if parts[2] == "add":
                     return self.send_json(self.app.channels.action(parts[2], body))

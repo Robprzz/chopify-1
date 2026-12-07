@@ -37,6 +37,8 @@ def test_four_branding_combinations_keep_original_and_captions_in_center(tmp_pat
     state = projects.read_project(path)
     # An older manifest has no Signature field.
     state["options"].pop("signature")
+    # The watermark is off by default for new projects; this combination test opts in explicitly.
+    state["options"]["use_watermark"] = True
     projects.save_project(path, state)
     monkeypatch.chdir(tmp_path)
     plain = Path(projects.run_project(path, action="render")["last_outputs"][0])

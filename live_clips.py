@@ -188,7 +188,7 @@ class LiveClipWriter:
                 options, _, _ = self.template.resolve(options)
             frame_options = options.get("signature")
             frame = signature.load(frame_options["template"]) if frame_options else None
-            use_mark = options.get("use_watermark", True) and (not frame or frame_options["watermark"])
+            use_mark = options.get("use_watermark", False) and (not frame or frame_options["watermark"])
             mark = self.watermark.for_render() if self.watermark and use_mark else None
             brand = branding.load_brand(options["brand"]) if options["brand"] else None
             window = stitch(segments, window)

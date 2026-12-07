@@ -129,7 +129,8 @@ def red(frame):
 def test_batch_regeneration_keeps_original_and_exports_to_publications(tmp_path, logo, server):
     app, base = server
     source = gray_source(tmp_path)
-    project = projects.create_project(tmp_path, str(source), {"fit": "contain"})
+    # The watermark is off by default since autopilot v1; this project opts in explicitly.
+    project = projects.create_project(tmp_path, str(source), {"fit": "contain", "use_watermark": True})
     path = projects.project_path(tmp_path, project["id"])
     projects.atomic_json(path / "transcript.json", {"video": str(source), "duration": 3, "words": []})
     projects.atomic_json(path / "segments.json", [

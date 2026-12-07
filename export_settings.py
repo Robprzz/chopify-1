@@ -9,8 +9,8 @@ VERSION = 1
 PROFILES = {"fast": ("ultrafast", "20"), "quality": ("veryfast", "20")}
 VISUAL = ("aspect", "fit", "style", "layout", "camera_mode", "centers", "caption",
           "brand", "facecam_box", "facecam_height", "signature", "export_profile", "use_watermark")
-DEFAULTS = {"version": VERSION, "enabled": False, "aspect": "9:16", "signature": False,
-            "watermark": True, "style": "default", "fit": "cover", "layout": "single",
+DEFAULTS = {"version": VERSION, "enabled": False, "aspect": "9:16", "signature": True,
+            "watermark": False, "style": "default", "fit": "cover", "layout": "single",
             "camera_mode": "auto", "brand_name": "", "export_profile": "quality"}
 
 

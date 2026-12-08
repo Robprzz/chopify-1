@@ -668,8 +668,11 @@ class TestArc:
         segments, _ = score_clips.run(tmp_path, min_score=0, min_len=2,
                                       max_len=20, search=query)
 
+        # The heuristic path adds clip_boundaries' 0.4 s tail of silence;
+        # keyword search keeps the raw phrase end.
+        tail = 0.4 if query is None else 0.0
         assert [(clip["start"], clip["end"]) for clip in segments] == [
-            (0.0, first[-1]["end"])]
+            (0.0, round(first[-1]["end"] + tail, 2))]
 
     def test_terminal_punctuation_does_not_complete_an_unfinished_phrase(self):
         words = sentence("estábamos a punto de ganar pero.", 0.0)

@@ -1,0 +1,25 @@
+{
+ "name": "no_pauses",
+ "description": "Unpunctuated speech without pauses: endpoints must not move blindly.",
+ "source": "synthetic",
+ "video_type": "unknown",
+ "preferred_len": null,
+ "min_score": 8.0,
+ "word_step": 0.4,
+ "script": [
+  {
+   "text": "palabra0 palabra1 palabra2 palabra3 palabra4 palabra5 palabra6 palabra7 palabra8 palabra9 palabra10 palabra11 palabra12 palabra13 palabra14 palabra15 palabra16 palabra17 palabra18 palabra19 palabra20 palabra21 palabra22 palabra23 palabra24 palabra25 palabra26 palabra27 palabra28 palabra29 palabra30 palabra31 palabra32 palabra33 palabra34 palabra35 palabra36 palabra37 palabra38 palabra39 palabra40 palabra41 palabra42 palabra43 palabra44 palabra45 palabra46 palabra47 palabra48 palabra49 palabra50 palabra51 palabra52 palabra53 palabra54 palabra55 palabra56 palabra57 palabra58 palabra59 palabra60 palabra61 palabra62 palabra63 palabra64 palabra65 palabra66 palabra67 palabra68 palabra69 palabra70 palabra71 palabra72 palabra73 palabra74 palabra75 palabra76 palabra77 palabra78 palabra79 palabra80 palabra81 palabra82 palabra83 palabra84 palabra85 palabra86 palabra87 palabra88 palabra89 palabra90 palabra91 palabra92 palabra93 palabra94 palabra95 palabra96 palabra97 palabra98 palabra99 palabra100 palabra101 palabra102 palabra103 palabra104 palabra105 palabra106 palabra107 palabra108 palabra109 palabra110 palabra111 palabra112 palabra113 palabra114 palabra115 palabra116 palabra117 palabra118 palabra119 palabra120 palabra121 palabra122 palabra123 palabra124 palabra125 palabra126 palabra127 palabra128 palabra129 palabra130 palabra131 palabra132 palabra133 palabra134 palabra135 palabra136 palabra137 palabra138 palabra139 palabra140 palabra141 palabra142 palabra143 palabra144 palabra145 palabra146 palabra147 palabra148 palabra149 palabra150 palabra151 palabra152 palabra153 palabra154 palabra155 palabra156 palabra157 palabra158 palabra159 palabra160 palabra161 palabra162 palabra163 palabra164 palabra165 palabra166 palabra167 palabra168 palabra169 palabra170 palabra171 palabra172 palabra173 palabra174 palabra175 palabra176 palabra177 palabra178 palabra179 palabra180 palabra181 palabra182 palabra183 palabra184 palabra185 palabra186 palabra187 palabra188 palabra189 palabra190 palabra191 palabra192 palabra193 palabra194 palabra195 palabra196 palabra197 palabra198 palabra199 palabra200 palabra201 palabra202 palabra203 palabra204 palabra205 palabra206 palabra207 palabra208 palabra209 palabra210 palabra211 palabra212 palabra213 palabra214 palabra215 palabra216 palabra217 palabra218 palabra219 palabra220 palabra221 palabra222 palabra223 palabra224 palabra225 palabra226 palabra227 palabra228 palabra229 palabra230 palabra231 palabra232 palabra233 palabra234 palabra235 palabra236 palabra237 palabra238 palabra239 palabra240 palabra241 palabra242 palabra243 palabra244 palabra245 palabra246 palabra247 palabra248 palabra249 palabra250 palabra251 palabra252 palabra253 palabra254 palabra255 palabra256 palabra257 palabra258 palabra259 palabra260 palabra261 palabra262 palabra263 palabra264 palabra265 palabra266 palabra267 palabra268 palabra269 palabra270 palabra271 palabra272 palabra273 palabra274 palabra275 palabra276 palabra277 palabra278 palabra279 palabra280 palabra281 palabra282 palabra283 palabra284 palabra285 palabra286 palabra287 palabra288 palabra289 palabra290 palabra291 palabra292 palabra293 palabra294 palabra295 palabra296 palabra297 palabra298 palabra299",
+   "gap_after": 0.0
+  }
+ ],
+ "repeat": 1,
+ "candidates": [
+  {
+   "start": 10.0,
+   "end": 60.0,
+   "overall": 8.5
+  }
+ ],
+ "expected": [],
+ "needs_context": []
+}

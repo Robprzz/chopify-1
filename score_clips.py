@@ -36,6 +36,7 @@ from pathlib import Path
 
 import evidence
 import visual
+import clip_boundaries
 import campaign
 from unicode_io import configure_utf8
 
@@ -1010,6 +1011,8 @@ def _public_segment(item):
     }
     if item.get("evidence") is not None:
         segment["evidence"] = item["evidence"]
+    if item.get("adjustments"):
+        segment["adjustments"] = [str(note)[:160] for note in item["adjustments"]]
     return segment
 
 
@@ -1067,6 +1070,8 @@ def select_candidates(candidates, min_score=8.0, max_clips=None,
         record = {key: segment[key] for key in PUBLIC_SEGMENT_KEYS}
         if "evidence" in segment:
             record["evidence"] = segment["evidence"]
+        if "adjustments" in segment:
+            record["adjustments"] = segment["adjustments"]
         segments.append(record)
 
     if evidence_available is None:
@@ -1114,7 +1119,7 @@ def select_candidates(candidates, min_score=8.0, max_clips=None,
 
 
 CANDIDATES_VERSION = 1
-SELECTION_VERSION = 2
+SELECTION_VERSION = 3
 
 
 _write_json = studio_json.write
@@ -1135,6 +1140,9 @@ def save_candidates(workdir, candidates, stats, mode="heuristic"):
         "visual_ranges": stats.get("visual_ranges", 0),
         "visual_sections": stats.get("visual_sections", 0),
         "warnings": stats.get("warnings", []),
+        "video_type": stats.get("video_type"),
+        "min_len": stats.get("min_len"),
+        "max_len": stats.get("max_len"),
         "candidates": list(candidates),
     }
     _write_json(Path(workdir) / "candidates.json", envelope)
@@ -1155,7 +1163,7 @@ def load_candidates(workdir):
              ("source_duration", "content_profile", "source_energy", "seeds",
               "windows_scanned", "mode", "evidence_available",
               "visual_baseline", "visual_ranges", "visual_sections",
-              "warnings")}
+              "warnings", "video_type", "min_len", "max_len")}
     return data["candidates"], stats
 
 
@@ -1672,6 +1680,8 @@ def discover(workdir, min_len=15, max_len=300, preferred_len=None,
         "visual_sections": len(sections),
         "warnings": warnings,
         "video_type": (detection or {}).get("type", "unknown"),
+        "min_len": min_len,
+        "max_len": max_len,
         "format": (format_info or {}).get("name"),
         "format_source": (format_info or {}).get("source"),
         "detection": detection,
@@ -1680,12 +1690,45 @@ def discover(workdir, min_len=15, max_len=300, preferred_len=None,
     return candidates, stats
 
 
+def refine_boundaries(workdir, candidates, discovery, preferred_len=None,
+                      boundaries=None):
+    """Phrase-snap, duration-fit and de-overlap candidates (clip_boundaries).
+
+    ``boundaries``: None reads the environment config, False disables, a
+    dict overrides fields, a BoundaryConfig is used as-is. Without
+    transcript words the candidates pass through unchanged.
+    """
+    if boundaries is False:
+        return candidates, {"enabled": False}
+    config = (boundaries if isinstance(boundaries, clip_boundaries.BoundaryConfig)
+              else clip_boundaries.load_config(
+                  boundaries if isinstance(boundaries, dict) else None))
+    if not config.enabled:
+        return candidates, {"enabled": False}
+    try:
+        data = json.loads((Path(workdir) / "transcript.json").read_text(
+            encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        data = {}
+    words = data.get("words") if isinstance(data, dict) else None
+    if not words:
+        return candidates, {"enabled": True, "skipped": "no transcript words"}
+    return clip_boundaries.refine_candidates(
+        candidates, words, config,
+        source_duration=discovery.get("source_duration") or data.get("duration"),
+        video_type=discovery.get("video_type"), preferred_len=preferred_len,
+        length_bounds=(discovery.get("min_len"), discovery.get("max_len")))
+
+
 def select(workdir, min_score=8.0, max_clips=None, preferred_len=None,
-           band=None, llm=None, host=OLLAMA_HOST, mode="heuristic"):
+           band=None, llm=None, host=OLLAMA_HOST, mode="heuristic",
+           boundaries=None):
     """Read candidates.json, write segments.json and selection.json."""
     workdir = Path(workdir)
     project_cancel.check()
     candidates, discovery = load_candidates(workdir)
+    candidates, boundary_stats = refine_boundaries(
+        workdir, candidates, discovery, preferred_len, boundaries)
     effective_band = (evidence.profile_band(
         discovery.get("content_profile", "mixed"))
         if band is None else band)
@@ -1703,6 +1746,8 @@ def select(workdir, min_score=8.0, max_clips=None, preferred_len=None,
         preferred_len=preferred_len, band=effective_band, dedupe=False,
         discovery=discovery, mode=mode,
         evidence_available=discovery.get("evidence_available"))
+    if boundary_stats.get("enabled"):
+        stats["boundaries"] = boundary_stats
     project_cancel.check()
     _write_json(workdir / "segments.json", segments)
     _write_json(workdir / "selection.json", stats)

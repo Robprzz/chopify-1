@@ -1,0 +1,41 @@
+{
+ "name": "discover_pipeline",
+ "description": "Real discover_candidates over a long talk with Whisper-style mid-sentence periods.",
+ "source": "synthetic",
+ "video_type": "unknown",
+ "preferred_len": null,
+ "min_score": 0.0,
+ "word_step": 0.4,
+ "script": [
+  {
+   "text": "Most people think saving money is about discipline.",
+   "gap_after": 0.7
+  },
+  {
+   "text": "The real reason it fails is that nobody automates it.",
+   "gap_after": 0.5
+  },
+  {
+   "text": "So here is what we did with our own team.",
+   "gap_after": 0.8
+  },
+  {
+   "text": "We moved every paycheck into two accounts on day one.",
+   "gap_after": 0.6
+  },
+  {
+   "text": "and the result was that spending dropped by a third.",
+   "gap_after": 0.2
+  },
+  {
+   "text": "Nobody had to think about it anymore.",
+   "gap_after": 1.3
+  }
+ ],
+ "repeat": 10,
+ "candidates": "discover",
+ "expected": [],
+ "needs_context": [],
+ "min_len": 15,
+ "max_len": 300
+}

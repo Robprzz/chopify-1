@@ -8,6 +8,9 @@ import video_types
 
 @pytest.fixture
 def cached_project(tmp_path, monkeypatch):
+    # These tests pin cache reuse with exact clip times; phrase snapping and
+    # silence pads are covered in test_clip_boundaries.py.
+    monkeypatch.setenv("ANQORA_CLIP_BOUNDARIES", "off")
     source = "https://example.com/gameplay"
     path = tmp_path / "project"
     projects.init_project(path, source, {"min_score": 0, "min_len": 4, "max_len": 20})

@@ -1,0 +1,78 @@
+{
+ "name": "near_duplicates",
+ "description": "Windows over the same moment: three heavy overlaps and a 52% overlap pair that the old 0.55 rule keeps (problem 5).",
+ "source": "synthetic",
+ "video_type": "unknown",
+ "preferred_len": null,
+ "min_score": 8.0,
+ "word_step": 0.4,
+ "script": [
+  {
+   "text": "Most people think saving money is about discipline.",
+   "gap_after": 0.7
+  },
+  {
+   "text": "The real reason it fails is that nobody automates it.",
+   "gap_after": 0.5
+  },
+  {
+   "text": "So here is what we did with our own team.",
+   "gap_after": 0.8
+  },
+  {
+   "text": "We moved every paycheck into two accounts on day one.",
+   "gap_after": 0.6
+  },
+  {
+   "text": "and the result was that spending dropped by a third.",
+   "gap_after": 0.2
+  },
+  {
+   "text": "Nobody had to think about it anymore.",
+   "gap_after": 1.3
+  }
+ ],
+ "repeat": 8,
+ "candidates": [
+  {
+   "start": 0.0,
+   "end": 50.0,
+   "overall": 8.3
+  },
+  {
+   "start": 4.5,
+   "end": 55.0,
+   "overall": 8.9
+  },
+  {
+   "start": 9.0,
+   "end": 58.0,
+   "overall": 8.5
+  },
+  {
+   "start": 100.0,
+   "end": 150.0,
+   "overall": 8.2
+  },
+  {
+   "start": 124.0,
+   "end": 176.0,
+   "overall": 8.6
+  }
+ ],
+ "expected": [
+  {
+   "label": "best of the three",
+   "start": 4.5,
+   "end": 55.0,
+   "tolerance": 4.0
+  },
+  {
+   "label": "best of the 52% pair",
+   "start": 124.0,
+   "end": 176.0,
+   "tolerance": 4.0
+  }
+ ],
+ "needs_context": []
+}

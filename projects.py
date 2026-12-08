@@ -189,7 +189,9 @@ def score_keys(transcript_key, data, options, recipe=None):
                             visual.FEATURE_VERSION])
     selection_options = {key: options[key] for key in (
         "min_score", "max_clips", "llm")}
-    selection_key = digest([discovery_key, selection_options, score_clips.SELECTION_VERSION])
+    boundary = score_clips.clip_boundaries.load_config()
+    selection_key = digest([discovery_key, selection_options, score_clips.SELECTION_VERSION,
+                            boundary.fingerprint() if boundary.enabled else "off"])
     return discovery_key, selection_key
 
 

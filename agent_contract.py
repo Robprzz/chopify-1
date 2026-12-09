@@ -87,6 +87,8 @@ OBJECTS = {"type": "array", "items": {"type": "object"}}
 
 PROJECT_STATE = _obj({
     "id": ID, "source": _prop("string", "Original source."),
+    "title": _prop(["string", "null"], "Video title from metadata, when known."),
+    "display_name": _prop("string", "Manual name, else video title, else readable source."),
     "status": STATUS, "stage": _prop("string", "Current stage."),
     "progress": PROGRESS, "options": BLOB,
     "error": _prop(["string", "null"], "Last error."),

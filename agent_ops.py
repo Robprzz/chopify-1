@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 
 from agent_contract import TERMINAL_STATUSES, AgentError, emit
+import project_titles
 from unicode_io import utf8_environment
 
 
@@ -90,6 +91,8 @@ def _state_summary(path, state):
                          for p in sorted(folder.rglob("*")) if p.is_file())
     return {
         "id": state.get("id"), "source": state.get("source"),
+        "title": project_titles.clean_title(state.get("title"), state.get("source")) or None,
+        "display_name": project_titles.display_name(state),
         "status": state.get("status"), "stage": state.get("stage"),
         "progress": state.get("progress") or {},
         "options": state.get("options") or {},

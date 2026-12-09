@@ -18,6 +18,7 @@ from pathlib import Path
 
 import asset_lifecycle
 import projects
+import project_titles
 import live_clips
 from secure_vault import PROFILES, VaultError
 
@@ -589,8 +590,7 @@ class TikTokStudio:
                 continue
             try:
                 state = projects.read_json(project)
-                source = state.get("source", "")
-                name = state.get("name") or Path(urllib.parse.urlsplit(source).path).name or project_id
+                name = project_titles.display_name(state) or project_id
             except (AttributeError, TypeError, OSError, ValueError):
                 name = project_id
             for clip in sorted((project.parent / "clips").glob("*.mp4")):

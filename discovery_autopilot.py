@@ -180,7 +180,8 @@ class Autopilot:
         score = self._score(db, rules, channel, video, int(now))
         if not source["pilot"] or not source["pilot_note"]:
             return "unauthorized", "El canal no tiene autorización registrada para el piloto.", score
-        if self._linked(db, channel, video, item):
+        if self._linked(db, channel, video, item) or item["retained_at"] is not None:
+            # A row reduced by content retention was already handled: it never enters again.
             return "linked", "El video ya tiene proyecto o vínculo con producción.", score
         if self.discovery._review(db, channel, video)["rights"] == "restricted":
             return "restricted", "El video está marcado con derechos restringidos.", score

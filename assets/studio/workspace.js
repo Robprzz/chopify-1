@@ -131,7 +131,8 @@ function clipActions(clip) {
     <button data-workspace="publish-clip" data-key="${id}">Publicar ahora</button>
     <button data-workspace="plan-clip" data-key="${id}">Programar</button>
     ${!clip.project.startsWith("live/") ? `<button data-workspace="open-project" data-key="${escapeHTML(clip.project)}">Abrir proyecto</button>` : ""}
-    <button data-workspace="trash-clip" data-key="${id}">Enviar a la papelera</button>`;
+    <button data-workspace="trash-clip" data-key="${id}">Enviar a la papelera</button>
+    <button data-workspace="retention-keep" data-key="${escapeHTML(clip.project + "|" + clip.filename)}" data-job="${clip.retention_keep ? "unkeep" : "keep"}">${clip.retention_keep ? "Quitar «Conservar»" : "Conservar"}</button>`;
 }
 function showClipPreview(url) {
   const dialog = $("#clip-preview-dialog");
@@ -182,9 +183,11 @@ async function refreshTrash() {
     `<article class="workspace-card"><strong>${escapeHTML(item.title)}</strong>
     <label><input type="checkbox" data-trash-choice="${escapeHTML(item.id)}" ${trashSelection.has(item.id) ? "checked" : ""} ${item.blocked ? "disabled" : ""}> Seleccionar</label>
     <p>${item.file ? "Clip" : "Proyecto"} · ${escapeHTML(item.project)} · ${bytesLabel(item.bytes)}</p>
+    <p class="muted">${item.purge_at ? "Borrado definitivo: " + escapeHTML(new Date(item.purge_at * 1000).toLocaleString("es")) : "Sin borrado automático (retención desactivada)"}${item.auto === "retention" ? " · Enviado por retención: " + escapeHTML(item.reason || "") : ""}</p>
     ${item.blocked ? `<p>${escapeHTML(item.blocked)}</p>` :
       `<details><summary>Archivos locales</summary><ul>${item.files.map(file => `<li>${escapeHTML(file)}</li>`).join("")}</ul></details>`}
     <div class="publication-actions"><button data-workspace="restore-asset" data-key="${escapeHTML(item.id)}">Restaurar</button>
+    <button data-workspace="keep-asset" data-key="${escapeHTML(item.id)}">Conservar</button>
     <button data-workspace="purge-asset" data-key="${escapeHTML(item.id)}" ${item.blocked ? "disabled" : ""}>Eliminar definitivamente</button></div></article>`
   ).join("") : '<p class="empty-card">La papelera está vacía.</p>';
 }
@@ -328,7 +331,10 @@ function showWorkspace(view) {
   switchView(view);
   if (view === "clips-view") renderLibrary();
   if (view === "projects-view") refreshProjects().catch(error => notice(error.message, true));
-  if (view === "trash-view") refreshTrash().catch(error => notice(error.message, true));
+  if (view === "trash-view") {
+    refreshTrash().catch(error => notice(error.message, true));
+    refreshRetention().catch(error => notice(error.message, true));
+  }
   if (view === "settings-view") settingsRoute(getPreference("settings-category","general"));
 }
 async function workspaceAction(action, key, job) {
@@ -336,6 +342,23 @@ async function workspaceAction(action, key, job) {
   if (action === "preview-clip") return showClipPreview(key);
   if (["rename-project","archive","unarchive","trash-project"].includes(action)) return manageProject(key, action);
   if (action === "purge-asset") return purgeTrash(trashItems.filter(item => item.id === key));
+  if (action === "keep-asset") {
+    await api("/api/trash/keep",{id:key});
+    await refreshTrash();
+    await refreshWorkspace(true);
+    await refreshProjects();
+    notice("Elemento restaurado y marcado para conservar.");
+    return;
+  }
+  if (action === "retention-keep") {
+    const [project, file] = key.split("|");
+    const keep = job !== "unkeep";
+    await api("/api/retention/keep",{project, file: file || null, keep});
+    await refreshWorkspace(true);
+    await refreshProjects();
+    notice(keep ? "Marcado para conservar: la retención no lo eliminará." : "Ya no se conserva de forma especial.");
+    return;
+  }
   if (action === "restore-asset") {
     await api("/api/trash/restore",{id:key});
     await refreshTrash();
@@ -638,4 +661,68 @@ $("#growth-confirm").addEventListener("click",safe(async () => {
   growthPreview = null;
   $("#growth-confirm").disabled = true;
   await refreshGrowth();
+}));
+
+// ---- automatic retention ------------------------------------------------------------------
+let retentionToken = null;
+const retentionActions = {trash:"A la papelera", purge:"Borrado definitivo", purge_failed:"Borrado pendiente (reintento)",
+  trash_failed:"No se pudo enviar a la papelera", restore:"Restaurado", keep:"Conservar", unkeep:"Quitar «Conservar»",
+  rows:"Registros eliminados", rows_failed:"Registros pendientes", enable:"Activada", disable:"Desactivada"};
+function retentionDate(value) {
+  return value ? new Date(value * 1000).toLocaleString("es") : "—";
+}
+function retentionRender(data) {
+  const form = $("#retention-form").elements;
+  form.enabled.checked = data.enabled;
+  form.trash_days.value = data.trash_days;
+  form.purge_days.value = data.purge_days;
+  $("#retention-status").textContent = data.enabled
+    ? `Activa: papelera a los ${data.trash_days} días, borrado ${data.purge_days} días después. Último ciclo: ${retentionDate(data.last_run)}.`
+    : "Retención desactivada. Nada se envía a la papelera ni se borra automáticamente.";
+  const disk = $("#retention-disk");
+  disk.hidden = !data.low_disk;
+  disk.textContent = data.low_disk ? `Queda poco espacio en disco (${bytesLabel(data.free_bytes)}). La retención no acelera los borrados sin tu confirmación.` : "";
+  $("#retention-log").innerHTML = data.log.length ? data.log.map(entry => `<article class="workspace-card">
+    <p><strong>${escapeHTML(retentionActions[entry.action] || entry.action)}</strong> · ${escapeHTML(retentionDate(entry.at))} · ${escapeHTML(entry.item)}</p>
+    <p class="muted">${escapeHTML(entry.reason)}${entry.bytes ? " · Liberado " + bytesLabel(entry.bytes) : ""}</p></article>`).join("")
+    : '<p class="muted">Sin acciones registradas.</p>';
+  $("#retention-scope").innerHTML = `<h3>Contenido (sujeto a retención)</h3><ul>${data.content.map(line => `<li>${escapeHTML(line)}</li>`).join("")}</ul>
+    <h3>Configuración (nunca se toca)</h3><ul>${data.configuration.map(line => `<li>${escapeHTML(line)}</li>`).join("")}</ul>`;
+}
+async function refreshRetention() {
+  retentionRender(await api("/api/retention"));
+}
+function retentionDays() {
+  const form = $("#retention-form").elements;
+  return {trash_days:Number(form.trash_days.value), purge_days:Number(form.purge_days.value)};
+}
+$("#retention-preview-button").addEventListener("click", safe(async () => {
+  const preview = await api("/api/retention/preview", retentionDays());
+  retentionToken = preview.token;
+  const moving = preview.items.filter(item => item.action === "trash");
+  const purging = preview.items.filter(item => item.action === "purge");
+  $("#retention-preview").innerHTML = `<p><strong>${preview.count} elementos pasarían a la papelera · ${bytesLabel(preview.bytes)}</strong>
+    · ${purging.length} se borrarían definitivamente de la papelera.</p>
+    <ul>${preview.items.map(item => `<li>${escapeHTML(item.action === "trash" ? "Papelera" : "Borrado")}: ${escapeHTML(item.title)} (${escapeHTML(item.project)}${item.file ? "/" + escapeHTML(item.file) : ""}) · ${escapeHTML(item.reason)}${item.bytes != null ? " · " + bytesLabel(item.bytes) : ""}</li>`).join("")}</ul>
+    ${preview.skipped.length ? `<p>Protegidos o excluidos:</p><ul>${preview.skipped.map(item => `<li>${escapeHTML(item.project)}: ${escapeHTML(item.reason)}</li>`).join("")}</ul>` : ""}`;
+  $("#retention-confirm").hidden = false;
+  void moving;
+}));
+$("#retention-confirm").addEventListener("click", safe(async () => {
+  if (!retentionToken) return;
+  if (!await confirmDeletion("Activar la retención automática con los valores de la vista previa. El contenido listado pasará a la papelera y se borrará definitivamente después.")) return;
+  retentionRender(await api("/api/retention/settings", {enabled:true, ...retentionDays(), confirm:retentionToken}));
+  retentionToken = null;
+  $("#retention-confirm").hidden = true;
+  notice("Retención automática activada.");
+}));
+$("#retention-form").addEventListener("submit", safe(async event => {
+  event.preventDefault();
+  const form = $("#retention-form").elements;
+  retentionRender(await api("/api/retention/settings", {enabled:form.enabled.checked, ...retentionDays()}));
+  notice("Retención guardada.");
+}));
+$("#retention-refresh").addEventListener("click", safe(async () => {
+  await refreshRetention();
+  await refreshTrash();
 }));

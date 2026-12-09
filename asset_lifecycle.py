@@ -50,11 +50,13 @@ def send_to_trash(root, project, media, title):
     return send_many(root, [(project, media, title)])[0]
 
 
-def send_many(root, assets):
+def send_many(root, assets, *, extra=None):
     items = entries(root)
     added = []
     for project, media, title in assets:
         row = _trash_row(root, project, media, title, items + added)
+        if extra:
+            row.update({key: value for key, value in extra.items() if key not in row})
         added.append(row)
     _write(root, [*items, *added])
     return added

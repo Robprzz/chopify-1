@@ -413,6 +413,7 @@ async function refreshProjects() {
                 <button data-workspace="rename-project" data-key="${p.id}">Renombrar</button>
                 <button data-workspace="${p.archived ? "unarchive" : "archive"}" data-key="${p.id}">${p.archived ? "Desarchivar" : "Archivar"}</button>
                 <button data-workspace="trash-project" data-key="${p.id}">Enviar a la papelera</button>
+                <button data-workspace="retention-keep" data-key="${p.id}|" data-job="${p.retention_keep ? "unkeep" : "keep"}">${p.retention_keep ? "Quitar «Conservar»" : "Conservar"}</button>
               </div></article>`,
         )
         .join("")

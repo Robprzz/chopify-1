@@ -94,7 +94,7 @@ function channelsRender(data) {
       <button type="button" data-channel-action="check" data-channel="${row.id}">Revisar ahora</button>
       <button type="button" data-channel-action="import" data-channel="${row.id}" ${row.active && row.authorized && row.mode !== "discover" && row.videos.length ? "" : "disabled"}>Importar último video</button>
     </div>
-    <ul>${row.videos.map(video => `<li>${escapeHTML(video.title)} · ${escapeHTML(channelDate(video.published))} ·
+    <ul>${row.videos.map(video => `<li>${escapeHTML(video.title || video.id + " (datos retirados por retención)")} · ${escapeHTML(channelDate(video.published))} ·
       ${escapeHTML(channelStates[video.state] || video.state)}${video.error ? " · " + escapeHTML(video.error) : ""}
       ${video.project && /^[a-f0-9]{12}$/.test(video.project) ? `<button type="button" data-monitor-project="${video.project}">Abrir proyecto</button>` : ""}</li>`).join("")}</ul>
   </article>`).join("");

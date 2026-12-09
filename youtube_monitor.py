@@ -236,7 +236,9 @@ class Monitor:
                            "CHECK(mode IN ('discover','produce'))")
             for key, definition in (("description", "TEXT NOT NULL DEFAULT ''"),
                                     ("detected_at", "REAL"),
-                                    ("metadata_revision", "INTEGER NOT NULL DEFAULT 0")):
+                                    ("metadata_revision", "INTEGER NOT NULL DEFAULT 0"),
+                                    # Set by content retention: the row is reduced to channel and id.
+                                    ("retained_at", "REAL")):
                 if key not in columns:
                     db.execute(f"ALTER TABLE videos ADD COLUMN {key} {definition}")
             if db.execute("PRAGMA user_version").fetchone()[0] < 3:
@@ -373,7 +375,7 @@ class Monitor:
                     (row["id"], item["id"], item["title"], item["published"], state, description, now))
                 if not added.rowcount:
                     db.execute("""UPDATE videos SET title=?,description=CASE WHEN ?='' THEN description ELSE ? END,metadata_revision=metadata_revision+1
-                        WHERE channel=? AND id=? AND (title!=? OR (?!='' AND description!=?))""",
+                        WHERE channel=? AND id=? AND retained_at IS NULL AND (title!=? OR (?!='' AND description!=?))""",
                         (item["title"], description, description, row["id"], item["id"], item["title"], description, description))
                 total += added.rowcount if state == "pending" else 0
             db.execute("UPDATE channels SET name=?,baseline=coalesce(baseline,?),checked=?,next_check=?,errors=0,error=NULL WHERE id=?",

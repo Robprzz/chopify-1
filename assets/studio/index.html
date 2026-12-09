@@ -206,6 +206,28 @@
       </section>
       <section id="trash-view" class="view workspace-view" hidden>
         <header class="section-heading"><div><h1>Papelera</h1><p>Restaura proyectos y clips. Los originales se conservan en el almacenamiento local.</p></div></header>
+        <section id="retention-panel" class="workspace-card" aria-labelledby="retention-title">
+          <h2 id="retention-title">Retención automática</h2>
+          <p class="muted">Desactivada por defecto. Con ella activa, el contenido (proyectos, clips, sesiones Live, cachés y registros) pasa a la papelera al cumplir los días indicados desde su creación y se borra definitivamente cuando lleva en la papelera los días indicados. Nunca toca la configuración, las credenciales ni archivos fuera de la carpeta de datos, ni lo que tenga una publicación programada, un borrador pendiente, trabajo en curso o la marca «Conservar».</p>
+          <form id="retention-form" class="discovery-form">
+            <label><input name="enabled" type="checkbox" /> Retención automática</label>
+            <div class="form-grid">
+              <label>Días hasta la papelera<input name="trash_days" type="number" min="3" max="365" required /></label>
+              <label>Días en la papelera<input name="purge_days" type="number" min="1" max="30" required /></label>
+            </div>
+            <div class="publication-actions">
+              <button id="retention-preview-button" type="button">Vista previa</button>
+              <button id="retention-confirm" type="button" class="primary" hidden>Confirmar y activar</button>
+              <button type="submit">Guardar</button>
+              <button id="retention-refresh" type="button">Actualizar</button>
+            </div>
+          </form>
+          <p id="retention-status" role="status"></p>
+          <p id="retention-disk" class="is-error" role="alert" hidden></p>
+          <div id="retention-preview" aria-live="polite"></div>
+          <details><summary>Registro de acciones</summary><div id="retention-log" class="discovery-list"></div></details>
+          <details><summary>Qué es contenido y qué es configuración</summary><div id="retention-scope"></div></details>
+        </section>
         <p id="trash-summary" role="status"></p><button id="trash-empty" type="button">Vaciar papelera</button>
         <button id="trash-purge-selected" type="button" disabled>Eliminar seleccionados</button>
         <span id="trash-selected-count" role="status"></span><div id="asset-trash-list" class="project-list"></div>

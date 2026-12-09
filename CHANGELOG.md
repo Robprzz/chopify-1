@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Content Discovery autopilot: videos published within a configurable recent
+  window (24 h by default, at most 48 h) enter on their own when they meet the
+  rules, best score first; the reason a video did not enter is shown in its card,
+  its review dialog and the pilot panel ("Por qué no entró").
+- Opt-in automatic content retention (off by default): content goes to the trash
+  after 5 days and is permanently deleted 3 days later, with a preview and
+  explicit confirmation before activation, a "Conservar" marker, protection of
+  scheduled publications and work in progress, and a visible action log.
 - Local video-type detection (podcast, gaming, movie, livestream, interview,
   tutorial, music, unknown) with reusable clipping formats that set length,
   scoring profile, captions, layout and live thresholds.

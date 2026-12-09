@@ -28,6 +28,7 @@ import export_settings
 import render_progress
 import youtube_monitor
 import content_discovery
+import content_retention
 import discovery_autopilot
 import ingest
 import shutil
@@ -253,8 +254,10 @@ class Studio:
             retry=lambda ident: self.enqueue(ident, "all"), cancel=self._pilot_cancel)
         self.autopilot_stop = threading.Event()
         self.autopilot_thread = threading.Thread(target=self._run_autopilot, name="studio-autopilot", daemon=True)
+        self.retention = content_retention.Retention(self)
         self.channels.worker.start()
         self.autopilot_thread.start()
+        self.retention.start()
 
     def _run_autopilot(self):
         while not self.autopilot_stop.wait(5):
@@ -504,10 +507,12 @@ class Studio:
     def list_projects(self):
         result = []
         trash = asset_lifecycle.entries(self.root)
+        kept = self.retention.kept() if hasattr(self, "retention") else set()
         for path in self.root.glob("*/project.json"):
             try:
                 if not asset_lifecycle.hidden(self.root, path.parent.name, records=trash):
-                    result.append(projects.read_project(path.parent))
+                    result.append({**projects.read_project(path.parent),
+                                   "retention_keep": path.parent.name in kept})
             except (ValueError, OSError):
                 continue
         return sorted(result, key=lambda p: p["created"], reverse=True)
@@ -823,6 +828,7 @@ class Studio:
                         continue
         self.channels.close()
         self.autopilot_stop.set()
+        self.retention.stop.set()
         for cancel in self.clip_cancels.values():
             cancel.set()
         self.schedule_stop.set()
@@ -933,7 +939,14 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ["api", "workspace"]:
                 from studio_workspace import snapshot
                 days = int(parse_qs(location.query, max_num_fields=1).get("days", ["1"])[0])
-                return self.send_json(snapshot(self.app, days))
+                data = snapshot(self.app, days)
+                kept = self.app.retention.kept()
+                for clip in data["clips"]:
+                    clip["retention_keep"] = (clip["project"] in kept
+                                              or clip["project"] + "/" + clip["filename"] in kept)
+                return self.send_json(data)
+            if parts == ["api", "retention"]:
+                return self.send_json(self.app.retention.settings())
             if parts == ["api", "health"] and self.app.identity:
                 nonce = parse_qs(location.query, max_num_fields=1).get("nonce", [""])[0]
                 return self.send_json({"proof": studio_settings.instance_proof(self.app.identity, nonce)})
@@ -980,6 +993,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(payload)
             if parts == ["api", "trash"]:
                 items = asset_lifecycle.describe(self.app.root)
+                retention = self.app.retention._read()
+                for item in items:
+                    item["purge_at"] = self.app.retention.purge_at(item, retention)
                 with self.app.calendar.connect() as db:
                     for item in items:
                         try:
@@ -1161,6 +1177,13 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Elige una plataforma disponible.")
                     return self.editorial_action("generate", {"project": project, "filename": filename,
                         "platform": "facebook" if platform == "instagram" else platform, "force": True, "semantic": True})
+            if parts == ["api", "retention", "settings"]:
+                return self.send_json(self.app.retention.settings(body))
+            if parts == ["api", "retention", "preview"]:
+                return self.send_json(self.app.retention.preview(body.get("trash_days"), body.get("purge_days")))
+            if parts == ["api", "retention", "keep"]:
+                return self.send_json({"keep": self.app.retention.keep(
+                    body.get("project"), body.get("file"), body.get("keep", True))})
             if parts == ["api", "trash", "clips"]:
                 return self.send_json({"items": self.app.trash_clips(body.get("clips"))})
             if len(parts) == 4 and parts[:2] == ["api", "live"] and parts[3] == "trash":
@@ -1272,7 +1295,11 @@ class Handler(BaseHTTPRequestHandler):
                     projects.atomic_json(path, brand)
                     return self.send_json({"name": name, "path": str(path)})
                 if parts == ["api", "trash", "restore"]:
-                    return self.send_json(asset_lifecycle.restore(self.app.root, body.get("id")))
+                    row = asset_lifecycle.restore(self.app.root, body.get("id"))
+                    self.app.retention.restored(row)
+                    return self.send_json(row)
+                if parts == ["api", "trash", "keep"]:
+                    return self.send_json(self.app.retention.restore_and_keep(body.get("id")))
                 if parts == ["api", "trash", "clip"]:
                     return self.send_json(self.app.trash_clips([body])[0])
                 if len(parts) == 4 and parts[:2] == ["api", "projects"]:

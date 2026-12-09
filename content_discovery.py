@@ -145,7 +145,8 @@ class Discovery:
     def _index(self, db, rules):
         rows = db.execute("""SELECT v.channel,v.id,v.title,v.description,v.metadata_revision FROM videos v
             LEFT JOIN discovery_evaluations e ON e.channel=v.channel AND e.video=v.id
-            WHERE e.video IS NULL OR e.revision!=? OR e.algorithm!=? OR e.metadata_revision!=v.metadata_revision""",
+            WHERE v.retained_at IS NULL
+              AND (e.video IS NULL OR e.revision!=? OR e.algorithm!=? OR e.metadata_revision!=v.metadata_revision)""",
             (rules["revision"], ALGORITHM)).fetchall()
         now = self.monitor.clock()
         for row in rows:
@@ -228,7 +229,7 @@ class Discovery:
         if not 0 <= at <= now + 1:
             raise ValueError("Fecha de evaluación inválida.")
         where, values = self._filters(query)
-        where += (" AND " if where else " WHERE ") + "(v.detected_at IS NULL OR v.detected_at<?)"
+        where += (" AND " if where else " WHERE ") + "(v.detected_at IS NULL OR v.detected_at<?) AND v.retained_at IS NULL"
         values.append(at + 1)
         joins = """FROM videos v JOIN channels c ON c.id=v.channel
             JOIN discovery_evaluations e ON e.channel=v.channel AND e.video=v.id

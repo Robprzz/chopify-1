@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Active-speaker vertical camera ("Hablante activo", `--camera-mode speaker`):
+  local CPU attribution of mouth activity to Whisper word timing, hard cuts with
+  1.5 s minimum dwell, switch log in clip metadata, crop-aware motion reference
+  and logged stable fallback. Automatic mode uses it only with two verified faces
+  and speech; Live keeps its previous framing. Synthetic evaluation in
+  `tools/eval_speaker.py`.
 - Local video-type detection (podcast, gaming, movie, livestream, interview,
   tutorial, music, unknown) with reusable clipping formats that set length,
   scoring profile, captions, layout and live thresholds.

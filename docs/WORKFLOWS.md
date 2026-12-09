@@ -468,6 +468,13 @@ Split-screen is for fixed-camera footage. It does not identify speakers, follow
 two moving faces, or change panels at speaker turns. Single-frame mode retains
 automatic face tracking for horizontal crops.
 
+For speaker turns use `--camera-mode speaker` ("Hablante activo" in Studio): with
+two stable faces and speech it cuts to the face whose mouth moves while Whisper
+hears words, holding each shot at least 1.5 s and ignoring interjections under
+0.8 s. Without enough evidence it uses the two panels or the stable framing. The
+automatic mode chooses it only when that evidence is present. Live does not use
+it. Details and measurements: [SMART-CAMERA.md](SMART-CAMERA.md#hablante-activo).
+
 ## Files on disk
 
 ```text

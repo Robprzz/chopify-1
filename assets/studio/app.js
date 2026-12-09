@@ -34,6 +34,27 @@ const projectName = (source) =>
   /^https?:/.test(source)
     ? source.replace(/^https?:\/\//, "").slice(0, 65)
     : basename(source);
+// Display name from the API (manual name > video title > readable source). Titles are untrusted:
+// always render them with textContent or escapeHTML, never as HTML or as a path.
+const projectTitle = (project) =>
+  String(project?.display_name || project?.name || projectName(String(project?.source || "")));
+const shortLabel = (text, max = 80) => {
+  const value = String(text || "");
+  return value.length > max ? value.slice(0, max - 1).trimEnd() + "…" : value;
+};
+const webSource = (source) => /^https?:\/\//i.test(String(source || "")) ? String(source) : "";
+const sourceLinkLabel = (source) => {
+  try {
+    const host = new URL(source).hostname.toLowerCase();
+    return host === "youtu.be" || host === "youtube.com" || host.endsWith(".youtube.com") ? "Abrir en YouTube" : "Abrir enlace";
+  } catch {
+    return "Abrir enlace";
+  }
+};
+const projectSourceLink = (source) => {
+  const url = webSource(source);
+  return url ? `<a class="project-source-link" href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer" title="${escapeHTML(url)}">${escapeHTML(sourceLinkLabel(url))}</a>` : "";
+};
 let studioNavigation = 0;
 let projectRequest = 0;
 function switchView(id) {
@@ -407,7 +428,7 @@ async function refreshProjects() {
         .map(
           (p) =>
             `<article class="workspace-card project-entry">
-              <div><strong>${escapeHTML(p.name || projectName(p.source))}</strong><p class="muted">${escapeHTML(projectLabel(p.status))} · ${escapeHTML(projectLabel(p.stage))}</p></div>
+              <div class="project-summary"><strong class="project-name" title="${escapeHTML(projectTitle(p))}">${escapeHTML(projectTitle(p))}</strong><p class="muted">${escapeHTML(projectLabel(p.status))} · ${escapeHTML(projectLabel(p.stage))}${webSource(p.source) ? " · " + projectSourceLink(p.source) : ""}</p></div>
               <div class="publication-actions">
                 <button class="${p.id === state.id ? "primary" : ""}" data-id="${p.id}">${p.id === state.id ? "Continuar edición" : "Abrir"}</button>
                 <button data-workspace="rename-project" data-key="${p.id}">Renombrar</button>
@@ -736,14 +757,35 @@ function whisperSummary(metrics) {
     + (metrics.fallback ? ` · ${metrics.fallback}` : "");
 }
 
+function renderProjectHeading(p) {
+  const title = projectTitle(p);
+  const heading = $("#project-title");
+  heading.textContent = title;
+  heading.title = title;
+  const source = $("#project-source");
+  const url = webSource(p.source);
+  if (url) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.title = url;
+    link.textContent = sourceLinkLabel(url);
+    source.replaceChildren(link);
+    source.title = "";
+  } else {
+    source.textContent = p.source ? basename(String(p.source)) : "";
+    source.title = String(p.source || "");
+  }
+}
+
 function renderDetail() {
   const detail = state.detail,
     p = detail.project,
     options = p.options;
   renderDetection(detail);
   $("#project-id").textContent = `FAC ${String(p.id || "").slice(0, 6).toUpperCase()}`;
-  $("#project-title").textContent = p.name || projectName(p.source);
-  $("#project-source").textContent = p.source;
+  renderProjectHeading(p);
   $("#project-created").textContent = p.created ? "Creado " + new Date(p.created * 1000).toLocaleDateString("es") : "";
   $("#project-whisper").hidden = !detail.transcript;
   $("#project-whisper").textContent = whisperSummary(detail.transcript?.whisper_runtime);

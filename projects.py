@@ -23,6 +23,7 @@ import branding
 import video_types
 import watermark
 import signature
+import project_titles
 from captions import TIMELINE_VERSION, update_transcript
 
 LIVE_DEFAULTS = {
@@ -256,9 +257,10 @@ def project_path(root, project_id):
     return Path(root) / project_id
 
 
-def create_project(root, source, options, *, instagram=None):
+def create_project(root, source, options, *, instagram=None, title=None):
     project_id = uuid.uuid4().hex[:12]
-    return init_project(project_path(root, project_id), source, options, project_id, instagram=instagram)
+    return init_project(project_path(root, project_id), source, options, project_id, instagram=instagram,
+                        title=title)
 
 
 def validate_instagram(source, authorization):
@@ -279,7 +281,7 @@ def signature_by_default(root):
         return False
 
 
-def init_project(path, source, options, project_id=None, *, instagram=None, monitored=None):
+def init_project(path, source, options, project_id=None, *, instagram=None, monitored=None, title=None):
     if not isinstance(source, str) or not source.strip() or len(source) > 8000:
         raise ValueError("Provide a video path or URL.")
     requested = options.get("signature") if isinstance(options, dict) else None
@@ -304,6 +306,9 @@ def init_project(path, source, options, project_id=None, *, instagram=None, moni
         state["instagram_import"] = authorization
     if monitored:
         state["youtube_monitor"] = monitored
+    if title:
+        # Video title known before processing (Content Discovery); "name" stays for manual renames.
+        project_titles.apply_title(state, title, "discovery")
     save_project(path, state)
     return state
 
@@ -443,12 +448,16 @@ def _run_project(path, action="all", preview=False, pick=None, resume=True,
                 state["cache"]["source_meta"] = source_key
             elif cached_meta:
                 meta = state["source_meta"]
+                if is_url:
+                    project_titles.apply_title(state, meta.get("title"), "metadata")
             else:
                 meta = (ingest.probe_source(source_input, public_only=True) if monitored
                         else ingest.probe_source(source_input))
                 meta.pop("formats", None)
                 meta = {**meta, "long": ingest.is_long_source(meta)}
                 state["source_meta"] = meta
+                if is_url:
+                    project_titles.apply_title(state, meta.get("title"), "metadata")
                 if not monitored or (meta.get("availability") and meta.get("live_status") in {"not_live", "was_live"}):
                     state["cache"]["source_meta"] = source_key
                 save_project(path, state)

@@ -284,6 +284,18 @@ summary.settings-heading:hover { background: #f7f9fd; border-radius: 14px; }
 .project-entry { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .project-entry .publication-actions { flex-wrap: wrap; margin: 0; }
 .project-entry p { margin: 4px 0 0; }
+/* Video titles are long and untrusted: one line, ellipsis, full text in the title tooltip. */
+.project-entry { min-width: 0; }
+.project-summary { min-width: 0; flex: 1 1 0; }
+.project-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-project { display: inline-block; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.project-source-link { font-size: 11px; color: inherit; opacity: .8; }
+/* style.css turns #projects into a horizontal carousel below 860px: give cards a stable width. */
+@media (max-width: 860px) {
+  #projects .project-entry { flex: 0 0 min(320px, 78vw); flex-direction: column; align-items: start; }
+  #projects .project-summary { flex: 0 1 auto; width: 100%; }
+}
+#project-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 #home-recent .home-clip { grid-template-columns: 113px minmax(0,1fr) auto; }
 #home-view .home-kpis { grid-template-columns: repeat(auto-fit,minmax(min(145px,100%),1fr)); }
 #home-view > section { margin-top: 28px; }

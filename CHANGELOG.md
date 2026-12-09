@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Live sessions and the agent interface accept type/format options.
 
 ### Fixed
+- Projects, project detail, Signature/clip pickers, the clip library, Publications,
+  Telegram summaries and the trash now show the video title instead of the YouTube
+  link. The title comes from Content Discovery or yt-dlp metadata, is stored as the
+  additive `title` field (manual `name` is never overwritten) and older projects are
+  filled lazily: first from stored metadata, then by a bounded background yt-dlp
+  lookup. The link stays available as "Abrir en YouTube".
 - Brief provider failures now name the specific agent and reason (for example,
   "claude found but not authenticated") instead of a generic error, and
   `--brief-provider none` forces deterministic keyword rules.

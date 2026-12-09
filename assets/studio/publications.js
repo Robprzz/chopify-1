@@ -123,7 +123,8 @@ async function refreshPublications() {
   const selected = select.selectedOptions[0]?.dataset.key;
   select.replaceChildren(new Option(result.clips.length ? "Elige un clip" : "Sin exportaciones MP4", ""));
   result.clips.forEach((file, index) => {
-    const option = new Option(`${file.project_name} · ${file.filename}`, String(index));
+    const option = new Option(`${shortLabel(file.project_name, 60)} · ${file.filename}`, String(index));
+    option.title = `${file.project_name} · ${file.filename}`;
     option.dataset.key = `${file.project}/${file.filename}`;
     select.append(option);
     if (option.dataset.key === selected) select.value = option.value;

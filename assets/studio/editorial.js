@@ -363,7 +363,8 @@ async function refreshEditorialClips(clip) {
   const previous = clip ? editorialClipKey(clip) : list.value;
   editorialView.clips = (await editorialApi("clips")).clips;
   list.replaceChildren(new Option("Todos los clips", ""));
-  for (const item of editorialView.clips) list.add(new Option(item.project_name + " · " + item.filename, editorialClipKey(item)));
+  for (const item of editorialView.clips) list.add(Object.assign(new Option(shortLabel(item.project_name, 60) + " · " + item.filename, editorialClipKey(item)),
+    {title: item.project_name + " · " + item.filename}));
   if ([...list.options].some(option => option.value === previous)) list.value = previous;
 }
 

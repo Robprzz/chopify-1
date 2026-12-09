@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import export_settings
 import projects
 
 
@@ -53,6 +54,7 @@ def test_failed_job_retains_successful_clips_for_retry(tmp_path, monkeypatch):
 
 def test_style_variants_never_overwrite_cached_outputs(tmp_path, monkeypatch):
     path = ready_project(tmp_path)
+    export_settings.Store(path.parent).save({"enabled": False})
     monkeypatch.setattr(projects.render_clips, "ffprobe_dims", lambda p: (640,360))
     monkeypatch.setattr(projects.render_clips, "render", fake_render)
     state = projects.run_project(path, action="render")

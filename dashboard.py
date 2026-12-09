@@ -35,6 +35,7 @@ import shutil
 import live_production
 import projects
 import project_cancel
+import project_titles
 import studio_json
 from local_process import use_resources
 import production
@@ -171,7 +172,7 @@ def project_detail(root, project_id):
         if suggestions:
             data.update(candidates=suggestions, suggested=True)
     data.update({
-        "effective_export": export_settings.Store(root).summary(projects.validate_options(state["options"])),
+        "effective_export": export_settings.Store(root).summary(projects.validate_options(state["options"]), projects=True),
         "source_meta": source_meta,
         "progress": state.get("progress") or {},
         "render_errors": state.get("render_errors") or [],
@@ -252,6 +253,7 @@ class Studio:
             free_bytes=lambda: shutil.disk_usage(self.root).free, idle=self._monitor_idle,
             start=self._pilot_project, status=self._pilot_status,
             retry=lambda ident: self.enqueue(ident, "all"), cancel=self._pilot_cancel)
+        self.titles = project_titles.Backfill(self._write_title, local=self._discovery_title)
         self.autopilot_stop = threading.Event()
         self.autopilot_thread = threading.Thread(target=self._run_autopilot, name="studio-autopilot", daemon=True)
         self.retention = content_retention.Retention(self)
@@ -291,8 +293,49 @@ class Studio:
             stamp = {"channel": channel, "video": video, "published": item["published"],
                      "authorization": current["pilot_note"], "autopilot": justification}
             projects.init_project(folder, f"https://www.youtube.com/watch?v={video}",
-                                  self._monitor_options(current), ident, monitored=stamp)
+                                  self._monitor_options(current), ident, monitored=stamp,
+                                  title=item["title"] if item["title"] != video else None)
             self.enqueue(ident, "all")
+
+    def _discovery_title(self, state):
+        """Title Content Discovery already stored for this YouTube video, if any."""
+        video = project_titles.youtube_video(state.get("source"))
+        if not video:
+            return ""
+        monitored = state.get("youtube_monitor") or {}
+        try:
+            with self.channels.connect() as db:
+                row = None
+                if isinstance(monitored, dict) and isinstance(monitored.get("channel"), str):
+                    row = db.execute("SELECT title FROM videos WHERE channel=? AND id=?",
+                                     (monitored["channel"], video)).fetchone()
+                row = row or db.execute("SELECT title FROM videos WHERE id=? ORDER BY detected_at DESC LIMIT 1",
+                                        (video,)).fetchone()
+        except (OSError, ValueError, sqlite3.Error):
+            return ""
+        title = project_titles.clean_title(row[0] if row else None, state.get("source"))
+        # The feed stores the video id when a title was missing; that is not a title.
+        return "" if title == video else title
+
+    def _write_title(self, project_id, update):
+        """Persist a title change only while the project is idle; never touches folders or files."""
+        with self.lock:
+            if self.closing or self.busy(project_id):
+                return False
+            try:
+                path = projects.project_path(self.root, project_id)
+                if path.is_symlink() or path.resolve() != path or asset_lifecycle.hidden(self.root, project_id):
+                    return False
+                state = projects.read_project(path)
+                stamp = state.get("updated")
+                if not update(state):
+                    return False
+                if projects.read_project(path).get("updated") != stamp:
+                    return False
+                projects.save_project(path, state)
+                return True
+            except (OSError, ValueError, KeyError, TypeError):
+                return False
 
     def _pilot_status(self, ident):
         with self.lock:
@@ -348,8 +391,9 @@ class Studio:
                 if not item["active"] or not item["authorized"]:
                     return "paused", None
                 options = self._monitor_options(item)
+                title = item.get("title")
                 projects.init_project(folder, f"https://www.youtube.com/watch?v={item['id']}", options, ident,
-                                      monitored=stamp)
+                                      monitored=stamp, title=title if title != item["id"] else None)
             self.enqueue(ident, "all" if item["render"] else "prepare")
             return "queued", None
 
@@ -511,7 +555,8 @@ class Studio:
         for path in self.root.glob("*/project.json"):
             try:
                 if not asset_lifecycle.hidden(self.root, path.parent.name, records=trash):
-                    result.append({**projects.read_project(path.parent),
+                    state = self.titles.resolve(path.parent.name, projects.read_project(path.parent))
+                    result.append({**project_titles.public(state),
                                    "retention_keep": path.parent.name in kept})
             except (ValueError, OSError):
                 continue
@@ -532,7 +577,9 @@ class Studio:
                         continue
                     if old_code == shortcode:
                         return project, True
-        return projects.create_project(self.root, source, options, instagram=authorization), False
+        title = self._discovery_title({"source": source}) if isinstance(source, str) else ""
+        return projects.create_project(self.root, source, options, instagram=authorization,
+                                       title=title or None), False
 
     def enqueue(self, project_id, action, preview=False, pick=None, *, output=None, recovery=None, resuming=False):
         if action not in {"prepare", "render", "all"}:
@@ -826,6 +873,7 @@ class Studio:
                         self.stop_project(ident, path, projects.read_project(path))
                     except (OSError, ValueError, KeyError):
                         continue
+        self.titles.stop()
         self.channels.close()
         self.autopilot_stop.set()
         self.retention.stop.set()
@@ -1037,7 +1085,7 @@ class Handler(BaseHTTPRequestHandler):
                     data["busy"] = self.app.busy(parts[2])
                     state = projects.read_project(projects.project_path(self.app.root, parts[2]))
                     job = state.get("job")
-                    data["project"] = state
+                    data["project"] = project_titles.public(self.app.titles.resolve(parts[2], state))
                     data["can_stop"] = bool(data["busy"] and job and state["status"] in {"queued", "running"})
                     data["can_resume"] = bool(not data["busy"] and job and state["status"] in {"cancelled", "interrupted"})
                     if data["can_stop"] and project_cancel.Job(projects.project_path(self.app.root, parts[2]), job["id"]).requested():
@@ -1358,7 +1406,7 @@ class Handler(BaseHTTPRequestHandler):
                                     raise ValueError("Espera a que termine el envío en curso.")
                                 self.app.check_trash_schedule(db, project_id, None)
                                 trashed = asset_lifecycle.send_to_trash(
-                                    self.app.root, project_id, None, state.get("name") or project_id)
+                                    self.app.root, project_id, None, project_titles.display_name(state))
                             return self.send_json(trashed)
                         if command == "rename":
                             name = body.get("name")
@@ -1370,7 +1418,7 @@ class Handler(BaseHTTPRequestHandler):
                         else:
                             raise ValueError("Acción de proyecto desconocida.")
                         projects.save_project(path, state)
-                        return self.send_json(state)
+                        return self.send_json(project_titles.public(state))
                     if action == "settings":
                         settings = dict(body)
                         if "brand_name" in settings:

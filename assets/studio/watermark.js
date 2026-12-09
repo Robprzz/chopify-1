@@ -262,7 +262,7 @@ $("#show-watermark").addEventListener("click", () => signatureAction("Cargando S
   const previous = signatureProject.value || state.id;
   const { projects } = await api("/api/projects");
   signatureProject.replaceChildren(...projects.map(project =>
-    new Option(project.name || projectName(project.source), project.id)));
+    Object.assign(new Option(shortLabel(projectTitle(project), 70), project.id), {title: projectTitle(project)})));
   if (projects.some(project => project.id === previous)) signatureProject.value = previous;
   if (!projects.length) return "Crea un proyecto para configurar Signature.";
   return loadSignatureProject();

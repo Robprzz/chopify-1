@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 import pytest
 
+import export_settings
 import projects
 import render_clips
 import watermark
@@ -132,6 +133,7 @@ def test_batch_regeneration_keeps_original_and_exports_to_publications(tmp_path,
     # The watermark is off by default since autopilot v1; this project opts in explicitly.
     project = projects.create_project(tmp_path, str(source), {"fit": "contain", "use_watermark": True})
     path = projects.project_path(tmp_path, project["id"])
+    export_settings.Store(tmp_path).save({"enabled": False})
     projects.atomic_json(path / "transcript.json", {"video": str(source), "duration": 3, "words": []})
     projects.atomic_json(path / "segments.json", [
         {"start": 0, "end": 1, "overall": 8}, {"start": 1, "end": 2, "overall": 8}])

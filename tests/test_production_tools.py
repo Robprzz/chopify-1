@@ -155,9 +155,10 @@ def test_monitored_download_requires_public_and_uses_no_credentials(tmp_path, mo
 def test_global_settings_drive_real_export_and_legacy_reuse_with_no_copy(tmp_path):
     source = gray_source(tmp_path)
     path = prepared(tmp_path, source)
+    template = export_settings.Store(tmp_path)
+    template.save({"enabled": False})
     plain = Path(projects.run_project(path, action="render")["last_outputs"][0])
     checksum = hashlib.sha256(plain.read_bytes()).hexdigest()
-    template = export_settings.Store(tmp_path)
     template.save({"enabled": True, "aspect": "9:16", "signature": True, "camera_mode": "stable", "watermark": False})
     branded = Path(projects.run_project(path, action="render")["last_outputs"][0])
     assert render_clips.ffprobe_dims(branded) == (1080, 1920)
@@ -300,6 +301,8 @@ def test_nvenc_probe_reports_actual_api_error_without_changing_profiles(monkeypa
 def test_chromium_export_to_clips_reports_reuse(tmp_path, chromium_page):
     page, expect = chromium_page
     ident, media = fixture_media(tmp_path)
+    # Reuse only applies without the global template (on by default), which would change the recipe.
+    export_settings.Store(tmp_path).save({"enabled": False})
     digest = hashlib.sha256(media.read_bytes()).hexdigest()
     with running_server(tmp_path) as (_, base):
         page.goto(base)
@@ -351,6 +354,7 @@ def test_public_monitor_ingestion_renders_through_existing_project_pipeline(tmp_
     monkeypatch.setattr(dt, "run", download)
     monkeypatch.setattr(dt, "transcribe", transcribe)
     monkeypatch.setattr(score_clips, "discover", discover)
+    export_settings.Store(folder.parent).save({"enabled": False})
     result = projects.run_project(folder, "all")
     assert result["status"] == "complete"
     assert all("--ignore-config" in cmd and "--no-cookies-from-browser" in cmd for cmd in commands)

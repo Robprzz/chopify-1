@@ -657,7 +657,7 @@ class Pipeline:
                                 out_dir=staging, style=options["style"], loudnorm=options["loudnorm"],
                                 brand=brand, layout=options["layout"], centers=options["centers"], camera_mode=options.get("camera_mode", "auto"),
                                 caption=options["caption"], fit=options["fit"], facecam_box=options["facecam_box"],
-                                facecam_height=options["facecam_height"], mark=mark, retain_for_repair=True,
+                                facecam_height=options["facecam_height"], mark=mark, retain_for_repair=True, allow_speaker=False,
                                 signature_frame=frame, export_profile=options["export_profile"],
                                 timeout=600, allow_model_download=False,
                                 transcript_info={"model": MODEL if info["words"] else None,

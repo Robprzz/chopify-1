@@ -88,7 +88,7 @@ function renderWorkspace(data) {
     ? `<button data-workspace="session" data-key="${escapeHTML(session.id)}">Ver sesión</button>`
     : '<button data-workspace="new-live">Iniciar captura</button>'));
   patchWorkspace("#home-recent", data.clips.slice(0, 5).map(clip => `<article class="home-clip">${clipThumb(clip)}
-    <div><strong>${escapeHTML(clip.title)}</strong><p>${escapeHTML(clip.source)}</p></div>
+    <div><strong>${escapeHTML(clip.title)}</strong><p class="project-name" title="${escapeHTML(clip.source)}">${escapeHTML(clip.source)}</p></div>
     <div class="priority-actions">${clipActions(clip)}</div></article>`).join("") || '<p class="empty-card">Los clips nuevos aparecerán aquí.</p>');
   patchWorkspace("#home-clips", data.priority.slice(0,5).map(clip => `<article class="home-clip">${clipThumb(clip)}
     <div><strong>${escapeHTML(clip.title)}</strong><p>${clip.age == null ? "Antigüedad sin verificar" : "Hace " + Math.round(clip.age) + " min"}
@@ -212,7 +212,7 @@ async function manageProject(id, action) {
   const request = {action: action.replace("-project", "")};
   if (request.action === "rename") {
     const detail = await api(`/api/projects/${id}`);
-    request.name = prompt("Nombre del proyecto", detail.project.name || projectName(detail.project.source));
+    request.name = prompt("Nombre del proyecto", projectTitle(detail.project));
     if (request.name === null) return;
   }
   if (request.action === "trash" && !await confirmDeletion("Enviar el proyecto a la papelera. Podrás restaurarlo después.")) return;
@@ -224,7 +224,7 @@ async function manageProject(id, action) {
       showWorkspace("projects-view");
     } else if (state.detail) {
       Object.assign(state.detail.project, result);
-      $("#project-title").textContent = result.name || projectName(result.source);
+      renderProjectHeading(state.detail.project);
     }
   }
   await refreshProjects();
@@ -270,7 +270,7 @@ function libraryCard(clip, selectable = false) {
   const plans = workspaceData.plans.filter(row => row.project === clip.project && row.file === clip.filename);
   const providers = plans.map(row => `${calendarPlatforms[row.platform]}: ${planLabel(row)}`).join(" · ");
   return `<article class="workspace-card library-item">${clipThumb(clip)}
-    <div class="library-info">${selectable ? `<label><input type="checkbox" data-clip-choice="${escapeHTML(libraryKey(clip))}" ${clipSelection.has(libraryKey(clip)) ? "checked" : ""}> Seleccionar</label>` : ""}<strong>${escapeHTML(clip.title)}</strong><p>${escapeHTML(clip.source)}
+    <div class="library-info">${selectable ? `<label><input type="checkbox" data-clip-choice="${escapeHTML(libraryKey(clip))}" ${clipSelection.has(libraryKey(clip)) ? "checked" : ""}> Seleccionar</label>` : ""}<strong>${escapeHTML(clip.title)}</strong><p><span class="clip-project" title="${escapeHTML(clip.source)}">${escapeHTML(clip.source)}</span>
     · ${clip.project.startsWith("live/") ? "Live" : "Proyecto"} · ${escapeHTML(new Date(clip.created*1000).toLocaleDateString())}
     · ${escapeHTML(clip.format || "Formato sin verificar")} · ${mediaDuration(clip.duration)}</p>
     <p>Detección ${clip.score ?? "—"} · Prioridad ${clip.priority?.toFixed(1) ?? "—"} · ${workspaceStates[clip.status] || "En producción"}</p>
@@ -294,7 +294,11 @@ function renderLibrary() {
   const selected = projectSelect.value || getPreference(projectSelect.id);
   const options = JSON.stringify([...projects]);
   if (projectSelect.dataset.options !== options) {
-    projectSelect.replaceChildren(new Option("Todos los proyectos",""), ...[...projects].map(([key,title]) => new Option(title,key)));
+    projectSelect.replaceChildren(new Option("Todos los proyectos",""), ...[...projects].map(([key,title]) => {
+      const option = new Option(shortLabel(title, 70),key);
+      option.title = title;
+      return option;
+    }));
     projectSelect.value = projects.has(selected) ? selected : "";
     projectSelect.dataset.options = options;
   }

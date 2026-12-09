@@ -221,6 +221,8 @@ def _rebuild(root, media, project, folder, draft, *, preview, export_id=None, ch
                              "transcript_version": 1, "transcript_hash": projects.digest(draft["words"]),
                              "repaired_from": media.name},
             preview=preview, timeout=RENDER_TIMEOUT, allow_model_download=False,
+            # Repairs keep the original framing policy: only clips already framed by speaker use it.
+            allow_speaker="speaker" in (meta.get("motion") or {}) or (meta.get("motion") or {}).get("requested") == "speaker",
         )
         # The verified clean source supplies pixels. Reuse the final original
         # audio stream unchanged, including the original audio mix.

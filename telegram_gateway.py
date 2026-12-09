@@ -13,12 +13,12 @@ import subprocess
 import tempfile
 import threading
 import time
-from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from editorial_content import COPY_FIELDS
 from editorial_semantic import eligible
 import projects
+import project_titles
 from secure_vault import Vault, VaultError
 from studio_settings import lock_file
 import subtitle_quality
@@ -543,9 +543,9 @@ class Gateway:
                 source = "Live"
         else:
             try:
-                item = projects.read_project(projects.project_path(self.app.root, source))["source"]
-                source = urlsplit(item).hostname if item.startswith(("https://", "http://")) else Path(item).name
-            except (OSError, ValueError, KeyError, TypeError):
+                source = project_titles.display_name(
+                    projects.read_project(projects.project_path(self.app.root, source)))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 pass
         if age == "sin fecha verificable" and row["finished"]:
             age += f" · procesado hace {max(0, int((time.time() - row['finished']) // 60))} min"
@@ -554,7 +554,7 @@ class Gateway:
         duration = report.get("duration")
         seconds = f"{duration:.1f} s" if isinstance(duration, (int, float)) else "duración sin dato"
         footer = (f"{' '.join(variant['hashtags'])}\nDetección {row['detection']:.2f}/10 · Editorial {row['editorial']:.2f}/10"
-                  f" · Global (prioridad) {row['priority']:.2f}/10\n{seconds} · {(source or 'Fuente local')[:90]} · {age}"
+                  f" · Global (prioridad) {row['priority']:.2f}/10\n{seconds} · {project_titles.shorten(source or 'Fuente local', 90)} · {age}"
                   f"\nCalidad técnica aprobada · Subtítulos: {quality}"
                   + (f"\n{DECISIONS[review['decision']]}" if review else ""))
         caption = variant["description"]

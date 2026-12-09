@@ -8,6 +8,7 @@ import pytest
 
 import branding
 import captions
+import export_settings
 import projects
 import render_clips
 
@@ -307,6 +308,8 @@ class TestProjectCaption:
             tmp_path / "projects", str(source),
             {"caption": {"words_per_cue": 2}})
         path = projects.project_path(tmp_path / "projects", state["id"])
+        # Template off: this test checks the project caption, not the global template (on by default).
+        export_settings.Store(tmp_path / "projects").save({"enabled": False})
         projects.atomic_json(path / "transcript.json",
                              {"video": str(source), "duration": 20,
                               "words": [{"word": "Hello.", "start": 0, "end": 1}]})

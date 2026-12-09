@@ -459,3 +459,7 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .production-table-wrap small { display: block; }
 .production-table-wrap button { margin-bottom: .3rem; }
 #production-limit { width: 5rem; }
+
+.template-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line, #d0d4da); border-radius: 8px; margin-bottom: 8px; }
+.template-switch .check { margin: 0; font-size: 15px; }
+.template-notice { padding: 8px 12px; border-radius: 8px; background: #fff4d6; color: #5c4300; }

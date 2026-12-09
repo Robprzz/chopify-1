@@ -422,6 +422,103 @@ def cached_track(source, start, duration, width, workdir, allow_download, timeou
                     detect, cache_empty=False)
 
 
+def detect_speakers(source, start, dur, W, workdir, pairs, timeout=None, detect=None):
+    """Mouth activity per verified position at low resolution, CPU only.
+
+    ``detect(frame, t)`` may replace the face detector (evaluation with known geometry).
+    """
+    import cv2
+    import time
+    import speaker
+
+    began = time.monotonic()
+    try:
+        kind, detector = ("external", detect) if detect else _make_detector(workdir, False)
+        meter = speaker.Meter()
+        with tempfile.TemporaryDirectory(prefix="anqora-speaker-") as scratch:
+            sample = Path(scratch) / "speaker.mp4"
+            project_cancel.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-ss", f"{start:.3f}", "-i", str(source),
+                 "-t", f"{dur:.3f}", "-filter_threads", "1", "-vf", f"fps={speaker.SAMPLE_FPS},scale={DET_W}:-2",
+                 "-an", "-threads", "1", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", str(sample)],
+                check=True, capture_output=True, timeout=timeout)
+            cap = cv2.VideoCapture(str(sample))
+            try:
+                dw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or DET_W
+                dh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 360
+                if kind == "yunet":
+                    detector.setInputSize((dw, dh))
+                while True:
+                    project_cancel.check()
+                    ok, frame = cap.read()
+                    if not ok:
+                        break
+                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                    if kind == "external":
+                        boxes = detector(frame, len(meter.times) / speaker.SAMPLE_FPS)
+                    elif kind == "yunet":
+                        _, found = detector.detect(frame)
+                        boxes = [(row[:4], row[4:14], float(row[14])) for row in (found if found is not None else ())]
+                    else:
+                        boxes = [(box, None, float(box[2] * box[3]))
+                                 for box in detector.detectMultiScale(gray, 1.1, 5, minSize=(36, 36))]
+                    meter.add(len(meter.times) / speaker.SAMPLE_FPS, gray, speaker.assign(boxes, pairs, dw))
+            finally:
+                cap.release()
+        track = meter.track(W / dw)
+        track.update(detector=kind, seconds=round(time.monotonic() - began, 3))
+        return track
+    except (AttributeError, OSError, cv2.error, subprocess.SubprocessError) as exc:
+        print(f"  Hablante activo: análisis de boca no disponible ({type(exc).__name__}).", flush=True)
+        return None
+
+
+def cached_speakers(source, start, duration, width, workdir, pairs, timeout):
+    from export_cache import analysis, identity
+    import speaker
+
+    def detect():
+        return detect_speakers(source, start, duration, width, workdir, pairs, timeout)
+
+    if duration > 300 or not Path(source).is_file():
+        return detect()
+    model = Path(workdir).parent / "yunet.onnx"
+    model_identity = identity(model) if model.is_file() else "haar"
+    return analysis(workdir, "speaker", [identity(source), start, duration, width, [round(p, 4) for p in pairs],
+                                         model_identity, speaker.VERSION, speaker.SAMPLE_FPS, DET_W],
+                    detect, cache_empty=False)
+
+
+def speaker_framing(render_src, local_start, dur, W, cw, workdir, pairs, words, clip_start, timeout, explicit):
+    """Return (framing, report) for the active-speaker crop, or (None, report)."""
+    import speaker
+
+    intervals = speaker.voice_intervals(words, clip_start, clip_start + dur)
+    voiced = sum(b - a for a, b in intervals)
+    report = {"version": speaker.VERSION, "requested": "speaker" if explicit else "auto"}
+    if not pairs:
+        report["reason"] = "no se verificaron dos rostros estables"
+        return None, report
+    if voiced < dur * .2:
+        report["reason"] = f"voz insuficiente ({voiced:.1f} s de {dur:.1f} s)"
+        return None, report
+    track = cached_speakers(render_src, local_start, dur, W, workdir, pairs, timeout)
+    if not track or not track["times"]:
+        report["reason"] = "sin muestras de boca"
+        return None, report
+    attribution = speaker.decide(track, intervals, dur)
+    report.update(attribution.metrics(), detector=track.get("detector"), analysis_seconds=track.get("seconds"),
+                  samples=len(track["times"]))
+    if not attribution.reliable:
+        return None, report
+    framing = smart_camera.plan(speaker.observations(attribution, track, pairs, W), W, cw, dur)
+    report.update(crop_peak_speed=framing.peak_speed, crop_peak_acceleration=framing.peak_acceleration)
+    for item in attribution.switches:
+        print(f"  Hablante activo: {item['t']:.2f} s -> posición {item['to'] + 1} "
+              f"(puntuación {item['score']:.2f}; {item['reason']})", flush=True)
+    return framing, report
+
+
 def ass_time(t):
     h, remainder = divmod(max(0, round(t * 100)), 360000)
     m, remainder = divmod(remainder, 6000)
@@ -658,7 +755,8 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
            layout="single", centers=(0.25, 0.75), caption=None,
            source_offset=0.0, fit="cover", facecam_box=None,
            facecam_height=0.34, mark=None, transcript_info=None, timeout=None, allow_model_download=True,
-           retain_for_repair=False, camera_mode="auto", *, scratch, burn_subtitles=True, signature_frame=None, export_profile="quality", progress=None):
+           retain_for_repair=False, camera_mode="auto", *, scratch, burn_subtitles=True, signature_frame=None, export_profile="quality", progress=None,
+           allow_speaker=True):
     from export_settings import PROFILES
 
     progress = progress or render_progress.Progress()
@@ -673,6 +771,10 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
     resolved = resolve_caption(style, brand, caption)
     if camera_mode not in smart_camera.MODES:
         raise ValueError("Modo de cámara desconocido.")
+    if camera_mode == "speaker" and not allow_speaker:
+        # Live keeps its previous framing policy; the active-speaker mode is opt-in elsewhere.
+        print("  Hablante activo no disponible en este flujo; se usa la cámara automática.", flush=True)
+        camera_mode = "auto"
     if fit not in {"cover", "contain"}:
         raise ValueError("Fit must be cover or contain.")
     if layout == "stacked" and fit == "contain":
@@ -757,6 +859,7 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
     vertical = aspect == "9:16"
     needs_track = cw < W * .95 and fit == "cover"
     motion = framing = None
+    speaker_active = False
     requested_layout, requested_centers = layout, centers
     if vertical:
         rate, cadence = smart_camera.source_rate(render_src, local_start, timeout)
@@ -777,8 +880,25 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
             observations = cached_track(render_src, local_start, dur, W, workdir, False, timeout)
             framing = smart_camera.plan(observations, W, cw, dur)
             motion.update(framing.metrics())
-            if camera_mode in {"auto", "split"} and framing.pairs:
+            chosen = None
+            if needs_track and (camera_mode == "speaker" or (camera_mode == "auto" and allow_speaker and framing.pairs)):
+                chosen, report = speaker_framing(render_src, local_start, dur, W, cw, workdir, framing.pairs,
+                                                 cap_words, start, timeout, camera_mode == "speaker")
+                motion["speaker"] = report
+                if chosen is None:
+                    print(f"  Hablante activo no aplicado: {report['reason']}.", flush=True)
+            if chosen is not None:
+                framing, speaker_active = chosen, True
+                smart_camera.write_commands(framing.points, W, cw, scratch / "_crop.cmd", dur)
+            elif camera_mode == "speaker" and not framing.pairs:
+                reason = motion.get("speaker", {}).get("reason", "el encuadre no admite recorte horizontal")
+                motion["fallback"] = {"reason": f"Hablante activo: {reason}"}
+                framing = None
+            elif camera_mode in {"auto", "split", "speaker"} and framing.pairs:
                 layout, centers = "split", framing.pairs
+                if camera_mode == "speaker":
+                    reason = motion.get("speaker", {}).get("reason", "el encuadre no admite recorte horizontal")
+                    motion["fallback"] = {"reason": f"Hablante activo: {reason}; se usan dos paneles"}
             elif auto_split:
                 motion["fallback"] = {"reason": "no se verificaron dos posiciones estables"}
                 framing = None
@@ -812,6 +932,11 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
               f"scale={tw}:{panel_h},setsar=1[bottom];[top][bottom]vstack=inputs=2,"
               f"pad={tw}:{th}:0:0,setsar=1,subtitles=_caption.ass")
         mode = "split"
+    elif speaker_active:
+        init_x = max(0, min(int(round(framing.points[0][1] - cw / 2)), W - cw))
+        vf = (f"sendcmd=f=_crop.cmd,crop={cw}:{ch}:{init_x}:{y0},"
+              f"scale={tw}:{th},setsar=1,subtitles=_caption.ass")
+        mode = "speaker"
     elif needs_track and (not vertical or camera_mode != "stable") and framing and framing.reliable:
         init_x = max(0, min(int(round(framing.points[0][1] - cw / 2)), W - cw))
         vf = (f"sendcmd=f=_crop.cmd,crop={cw}:{ch}:{init_x}:{y0},"
@@ -891,7 +1016,7 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
                     print(sanitized_stderr(result.stderr, paths), file=sys.stderr, flush=True)
             except subprocess.CalledProcessError as exc:
                 print(sanitized_stderr(exc.stderr, paths) or "FFmpeg no devolvió stderr.", file=sys.stderr, flush=True)
-                raise ffmpeg_failure(exc.stderr or "", exc.returncode, layout=mode if mode == "smart" else layout,
+                raise ffmpeg_failure(exc.stderr or "", exc.returncode, layout="smart" if mode in {"smart", "speaker"} else layout,
                                      mark=mark) from exc
             except subprocess.TimeoutExpired as exc:
                 if exc.stderr:
@@ -933,10 +1058,16 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
                             print("MP4 rechazado conservado en .vertical-diagnostic/last-rejected.mp4.", flush=True)
                     except OSError:
                         print("No se pudo conservar el MP4 rechazado.", flush=True)
-                    alternative = "stable" if mode in {"smart", "split", "gaming facecam + gameplay (stacked)"} else None
+                    alternative = "stable" if mode in {"smart", "speaker", "split", "gaming facecam + gameplay (stacked)"} else None
                     raise RenderFailure(str(exc), alternative) from exc
                 if spans and source_spans is None:
-                    source_spans = smart_camera.freeze_spans(render_src, local_start, dur, timeout)
+                    if mode == "speaker":
+                        # Compare like with like: the source seen through the same crop path.
+                        source_spans = smart_camera.freeze_spans(
+                            render_src, local_start, dur, timeout,
+                            prefix=f"sendcmd=f=_crop.cmd,crop={cw}:{ch}:{init_x}:{y0},", cwd=scratch)
+                    else:
+                        source_spans = smart_camera.freeze_spans(render_src, local_start, dur, timeout)
                 excess = smart_camera.excess_freezes(spans, source_spans or [])
                 if excess:
                     print(motion_report(excess, spans, source_spans or []), file=sys.stderr, flush=True)
@@ -948,14 +1079,18 @@ def _render(seg, words, source, W, H, workdir, aspect, out_dir=None, style=DEFAU
             try:
                 motion.update(verify())
             except smart_camera.MotionError as exc:
-                if mode not in {"smart", "split"}:
+                if mode not in {"smart", "split", "speaker"}:
                     raise
                 motion["fallback"] = {"reason": str(exc), "intervals": exc.intervals}
+                if mode == "speaker":
+                    print(f"Hablante activo: verificación fallida ({exc}; {format_spans(exc.intervals)}). "
+                          "Se usa encuadre estable.", file=sys.stderr, flush=True)
+                    source_spans = None
                 encode(stable)
                 progress.update("verification")
                 mode = "stable"
                 motion.update(verify())
-            if mode == "stable" and camera_mode == "smart" and "fallback" not in motion:
+            if mode == "stable" and camera_mode in {"smart", "speaker"} and "fallback" not in motion:
                 motion["fallback"] = {"reason": motion.get("reason", "encuadre sin sujeto verificable")}
             motion["applied"] = mode
         progress.check()

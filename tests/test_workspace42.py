@@ -14,6 +14,7 @@ import pytest
 
 import asset_lifecycle
 import dashboard
+import export_settings
 import projects
 from test_dashboard import request, running_server, server  # noqa: F401
 from test_studio_navigation import chromium_page  # noqa: F401
@@ -64,6 +65,7 @@ def test_replacement_artwork_and_version_do_not_modify_original(tmp_path):
     import numpy as np
 
     project, media = fixture_media(tmp_path)
+    export_settings.Store(tmp_path).save({"enabled": False})
     original = hashlib.sha256(media.read_bytes()).hexdigest()
     logo = np.zeros((64, 64, 4), dtype=np.uint8)
     logo[:] = (0, 0, 255, 255)

@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 import pytest
 
+import export_settings
 import projects
 import render_clips
 import signature
@@ -40,6 +41,7 @@ def test_four_branding_combinations_keep_original_and_captions_in_center(tmp_pat
     # The watermark is off by default for new projects; this combination test opts in explicitly.
     state["options"]["use_watermark"] = True
     projects.save_project(path, state)
+    export_settings.Store(path.parent).save({"enabled": False})
     monkeypatch.chdir(tmp_path)
     plain = Path(projects.run_project(path, action="render")["last_outputs"][0])
     assert render_clips.ffprobe_dims(plain) == (1920, 1080)

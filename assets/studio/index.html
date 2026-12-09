@@ -338,7 +338,12 @@
           <h2>Identidad de Studio</h2><img src="/anqora-logo" alt="Anqora Media Studio" />
           <form id="export-template-form">
             <h3>Plantilla de exportación</h3>
-            <label class="check"><input name="enabled" type="checkbox" /> Aplicar plantilla a todos los proyectos</label>
+            <div class="template-switch">
+              <label class="check"><input name="enabled" type="checkbox" role="switch" aria-describedby="export-template-state" /> <strong>Plantilla activada</strong></label>
+              <span id="export-template-state" class="muted" role="status">Estado actual: —</span>
+            </div>
+            <p class="muted">Con la plantilla activada, todos los clips de Proyectos (también los del piloto automático) se exportan con esta plantilla. Con Signature, el formato pasa a 9:16. Los proyectos con «Usar ajustes propios» quedan exentos.</p>
+            <p id="export-template-notice" class="template-notice" role="alert" hidden>La plantilla global está desactivada: los proyectos se exportan con sus propios ajustes y pueden salir sin Signature ni 9:16.</p>
             <div class="form-grid">
               <label>Relación de aspecto<select name="aspect"><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
               <label>Marco visual<select name="signature"><option value="none">Sin franjas</option><option value="signature">Anqora Signature 1.0</option></select></label>

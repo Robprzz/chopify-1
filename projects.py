@@ -655,9 +655,12 @@ def _run_project(path, action="all", preview=False, pick=None, resume=True,
         else:
             from export_settings import Store
 
-            options, _, warning = Store(workspace).resolve(options)
+            options, _, warning, template_decision = Store(workspace).resolve_explained(options, projects=True)
+            print(f"Plantilla: {'aplicada' if template_decision['applied'] else 'no aplicada'} "
+                  f"({template_decision['reason']}).", flush=True)
             if warning:
                 print(warning, flush=True)
+            state["template_decision"] = template_decision
             if recovery == "stable":
                 options = {**options, "layout": "single", "camera_mode": "stable"}
             stage("render preview" if preview else "render")
@@ -810,7 +813,8 @@ def _run_project(path, action="all", preview=False, pick=None, resume=True,
                         retain_for_repair=automation_export, burn_subtitles=recovery != "subtitles",
                         transcript_info={"model": data.get("model"), "origin": "project",
                                          "transcript_version": data.get("transcript_version"),
-                                         "transcript_hash": transcript_digest})
+                                         "transcript_hash": transcript_digest,
+                                         "template": template_decision})
                 except render_progress.Cancelled:
                     raise
                 except render_clips.RenderFailure as exc:

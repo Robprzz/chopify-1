@@ -9,7 +9,8 @@ VERSION = 1
 PROFILES = {"fast": ("ultrafast", "20"), "quality": ("veryfast", "20")}
 VISUAL = ("aspect", "fit", "style", "layout", "camera_mode", "centers", "caption",
           "brand", "facecam_box", "facecam_height", "signature", "export_profile", "use_watermark")
-DEFAULTS = {"version": VERSION, "enabled": False, "aspect": "9:16", "signature": True,
+# New workspaces start with the template on; a saved .export-template.json keeps its own value.
+DEFAULTS = {"version": VERSION, "enabled": True, "aspect": "9:16", "signature": True,
             "watermark": False, "style": "default", "fit": "cover", "layout": "single",
             "camera_mode": "auto", "brand_name": "", "export_profile": "quality"}
 
@@ -65,7 +66,16 @@ class Store:
         _write(self.path, json.dumps(value, ensure_ascii=False).encode("utf-8"))
         return value
 
-    def resolve(self, options, *, aspect=None, profile=None):
+    def resolve(self, options, *, aspect=None, profile=None, projects=False):
+        return self.resolve_explained(options, aspect=aspect, profile=profile, projects=projects)[:3]
+
+    def resolve_explained(self, options, *, aspect=None, profile=None, projects=False):
+        """Effective options plus why the global template was or was not applied.
+
+        projects=True is the Projects export path: there an active template with Signature
+        moves the clip to 9:16 instead of dropping the bands. Other callers keep the
+        previous behaviour (Signature is omitted outside 9:16).
+        """
         from projects import validate_options
 
         settings = self.read()
@@ -86,8 +96,13 @@ class Store:
         if profile is not None:
             effective["export_profile"] = profile
         warning = None
+        forced = False
         if effective.get("signature") and effective["aspect"] != "9:16":
-            if use_global or aspect is not None:
+            if use_global and projects and aspect is None:
+                effective["aspect"] = "9:16"
+                forced = True
+                warning = "Signature requiere 9:16. La plantilla global activa exporta este proyecto en 9:16."
+            elif use_global or aspect is not None:
                 effective["signature"] = None
                 warning = "Signature requiere 9:16. Este formato se exportará sin sus franjas."
             else:
@@ -96,10 +111,19 @@ class Store:
         if effective["aspect"] != "9:16" and effective["layout"] != "single":
             effective["layout"] = "single"
             warning = (warning + " " if warning else "") + "La composición se ajustó a un solo encuadre."
-        return validate_options(effective), use_global, warning
+        effective = validate_options(effective)
+        if use_global:
+            reason = "plantilla global activa" + (" · formato cambiado a 9:16 por Signature" if forced else "")
+        elif settings["enabled"]:
+            reason = "proyecto con excepción (ajustes propios)"
+        else:
+            reason = "plantilla global desactivada"
+        decision = {"applied": use_global, "reason": reason, "aspect": effective["aspect"],
+                    "signature": bool(effective["signature"]), "watermark": bool(effective["use_watermark"])}
+        return effective, use_global, warning, decision
 
     def summary(self, options, **overrides):
-        effective, inherited, warning = self.resolve(options, **overrides)
+        effective, inherited, warning, decision = self.resolve_explained(options, **overrides)
         from watermark import Store as WatermarkStore, WatermarkError
 
         frame = effective["signature"]
@@ -109,7 +133,7 @@ class Store:
         except WatermarkError as exc:
             marked = False
             warning = (warning + " " if warning else "") + str(exc)
-        return {"inherited": inherited, "warning": warning,
+        return {"inherited": inherited, "warning": warning, "template_reason": decision["reason"],
                 "brand_name": Path(effective["brand"]).stem if effective["brand"] else None,
                 "watermark_enabled": marked,
                 "camera_mode": effective["camera_mode"], "fit": effective["fit"],

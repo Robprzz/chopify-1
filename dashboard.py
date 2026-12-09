@@ -170,7 +170,7 @@ def project_detail(root, project_id):
         if suggestions:
             data.update(candidates=suggestions, suggested=True)
     data.update({
-        "effective_export": export_settings.Store(root).summary(projects.validate_options(state["options"])),
+        "effective_export": export_settings.Store(root).summary(projects.validate_options(state["options"]), projects=True),
         "source_meta": source_meta,
         "progress": state.get("progress") or {},
         "render_errors": state.get("render_errors") or [],

@@ -23,11 +23,17 @@ function exportSummary(value) {
 }
 
 const exportTemplateForm = $("#export-template-form");
+let savedExportTemplate = null;
 function templateWarning() {
   const {aspect, signature, layout} = exportTemplateForm.elements;
   $("#export-template-warning").textContent = aspect.value === "9:16" ? "" :
-    [signature.value === "signature" ? "Signature requiere 9:16. En este formato se omitirán sus franjas." : "",
+    [signature.value === "signature" ? "Signature requiere 9:16. Con la plantilla activada, los proyectos se exportarán en 9:16; en Live Clipping se omitirán sus franjas." : "",
       layout.value !== "single" ? "Se utilizará un solo encuadre." : ""].filter(Boolean).join(" ");
+}
+function templateState(data) {
+  savedExportTemplate = data;
+  $("#export-template-state").textContent = "Estado actual: " + (data.enabled ? "activada" : "desactivada");
+  $("#export-template-notice").hidden = data.enabled === true;
 }
 
 async function refreshExportTemplate() {
@@ -44,12 +50,29 @@ async function refreshExportTemplate() {
       if (field.type === "checkbox") field.checked = value;
       else field.value = key === "signature" ? (value ? "signature" : "none") : value;
     }
+    templateState(data);
     templateWarning();
   } catch (error) {
     $("#export-template-status").textContent = error.message;
   }
 }
 exportTemplateForm.addEventListener("change", templateWarning);
+// The switch saves only "enabled" on its own, keeping the rest of the saved template.
+exportTemplateForm.elements.enabled.addEventListener("change", safe(async event => {
+  const input = event.currentTarget;
+  const status = $("#export-template-status");
+  if (!savedExportTemplate) return;
+  input.disabled = true;
+  try {
+    const result = await api("/api/export-template", {...savedExportTemplate, enabled: input.checked});
+    templateState(result);
+    status.textContent = result.enabled ? "Plantilla activada." : "Plantilla desactivada.";
+    if (state.id) state.detail = await api("/api/projects/" + state.id);
+  } catch (error) {
+    input.checked = savedExportTemplate.enabled;
+    status.textContent = error.message;
+  } finally { input.disabled = false; }
+}));
 exportTemplateForm.addEventListener("submit", safe(async event => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(exportTemplateForm));
@@ -59,6 +82,7 @@ exportTemplateForm.addEventListener("submit", safe(async event => {
   const status = $("#export-template-status");
   try {
     const result = await api("/api/export-template", data);
+    templateState(result);
     status.textContent = result.enabled ? "Plantilla global guardada." : "Plantilla global desactivada.";
     if (state.id) state.detail = await api("/api/projects/" + state.id);
   } catch (error) { status.textContent = error.message; }

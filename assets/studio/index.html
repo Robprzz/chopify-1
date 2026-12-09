@@ -128,13 +128,14 @@
           <details id="discovery-autopilot" class="workspace-card discovery-rules">
             <summary>Piloto automático</summary>
             <form id="discovery-autopilot-form" class="discovery-form">
-              <p class="muted">Desactivado por defecto. Crea el proyecto y genera clips para revisión, sin publicar nada. Solo procesa lo detectado después de activarlo y en canales con autorización registrada.</p>
+              <p class="muted">Desactivado por defecto. Al activarlo, los videos publicados dentro de la ventana de recientes que cumplen las reglas pasan a proyecto y empiezan a generar clips para revisión, sin pulsar nada y sin publicar nada. Solo en canales con autorización registrada. Los videos más antiguos solo entran con «Enviar al piloto».</p>
               <label><input name="enabled" type="checkbox" /> Activar piloto automático</label>
               <div class="form-grid">
                 <label>Umbral de puntuación<input name="threshold" type="number" min="0" max="100" required /></label>
                 <label>Máximo de videos por día<input name="daily_max" type="number" min="1" max="50" required /></label>
                 <label>Duración máxima (min)<input name="max_duration" type="number" min="1" max="360" required /></label>
                 <label>Espacio libre mínimo (GB)<input name="min_free_gb" type="number" min="1" max="2000" required /></label>
+                <label>Ventana de recientes (horas)<input name="window_hours" type="number" min="1" max="48" required /></label>
               </div>
               <button type="submit" class="primary">Guardar piloto</button>
               <p id="discovery-autopilot-status" role="status"></p>
@@ -142,6 +143,8 @@
             <div id="discovery-autopilot-channels" class="discovery-list"></div>
             <h3>Cola del piloto</h3>
             <div id="discovery-autopilot-jobs" class="discovery-list" aria-live="polite"></div>
+            <h3>Por qué no entró</h3>
+            <div id="discovery-autopilot-decisions" class="discovery-list" aria-live="polite"></div>
           </details>
           <details class="workspace-card discovery-rules">
             <summary>Reglas de ranking y temas</summary>
@@ -165,6 +168,7 @@
           <section class="discovery-dialog">
             <header class="section-heading"><h2 id="discovery-review-title"></h2><button id="discovery-close-review" type="button">Cerrar</button></header>
             <p id="discovery-review-meta" class="muted"></p>
+            <p id="discovery-pilot-reason" class="discovery-pilot" hidden></p>
             <p id="discovery-description"></p>
             <a id="discovery-original" target="_blank" rel="noopener noreferrer">Abrir el video original en YouTube</a>
             <div id="discovery-explanation"></div>

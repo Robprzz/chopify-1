@@ -65,6 +65,7 @@ function discoveryVideoCard(item, index) {
       · ${escapeHTML(discoveryDate(item.published))} · ${escapeHTML(discoveryCategory(item.category))}</p>
       <h2>${escapeHTML(item.title)}</h2>
       <div class="discovery-status"><span>${review}</span><span>${discoveryRights[item.rights]}</span></div>
+      ${discoveryPilotLine(item) ? `<p class="discovery-pilot">${escapeHTML(discoveryPilotLine(item))}</p>` : ""}
     </div>
     <div class="discovery-score"><strong>${score}</strong><small>${item.coverage}% de peso evaluado</small></div>
     <details class="discovery-why"><summary>Ver justificación</summary>${discoveryExplanation(item)}</details>
@@ -167,13 +168,14 @@ const discoveryPilotForm = $("#discovery-autopilot-form");
 const discoveryPilotStates = {queued:"En cola", running:"Procesando", retrying:"Reintento programado",
   ready:"Clips listos para revisión", failed:"Error", skipped:"Excluido", cancelled:"Cancelado"};
 
-function discoveryPilotRender({settings, channels, jobs}) {
+function discoveryPilotRender({settings, channels, jobs, decisions = []}) {
   const form = discoveryPilotForm.elements;
   form.enabled.checked = settings.enabled;
   form.threshold.value = settings.threshold;
   form.daily_max.value = settings.daily_max;
   form.max_duration.value = Math.round(settings.max_duration / 60);
   form.min_free_gb.value = settings.min_free_gb;
+  form.window_hours.value = settings.window_hours;
   $("#discovery-autopilot-status").textContent = settings.status ||
     (settings.enabled ? `Activo desde ${discoveryDate(settings.enabled_at, true)}.` : "Piloto desactivado.");
   $("#discovery-autopilot-channels").innerHTML = channels.map(channel => `<form class="workspace-card discovery-form" data-pilot-channel="${escapeHTML(channel.id)}">
@@ -189,6 +191,11 @@ function discoveryPilotRender({settings, channels, jobs}) {
     ${job.error ? `<p class="is-error">${escapeHTML(job.error)}</p>` : ""}
     ${["queued", "running", "retrying"].includes(job.state) ? `<button type="button" data-pilot-cancel="${escapeHTML(job.channel)}|${escapeHTML(job.video)}">Cancelar</button>` : ""}
   </article>`).join("") : `<p class="muted">Sin trabajos del piloto.</p>`;
+  $("#discovery-autopilot-decisions").innerHTML = decisions.length ? decisions.map(item => `<article class="workspace-card" data-pilot-decision="${escapeHTML(item.channel)}|${escapeHTML(item.video)}">
+    <h3>${escapeHTML(item.title || item.video)}</h3>
+    <p>${escapeHTML(item.reason)}</p>
+    <p class="muted">Evaluado el ${escapeHTML(discoveryDate(item.evaluated_at, true))}</p>
+  </article>`).join("") : `<p class="muted">Ningún video reciente quedó fuera del piloto.</p>`;
 }
 
 async function discoveryPilot(path, body) {
@@ -205,7 +212,7 @@ discoveryPilotForm.addEventListener("submit", event => {
   const form = discoveryPilotForm.elements;
   discoveryPilot("settings", {enabled:form.enabled.checked, threshold:Number(form.threshold.value),
     daily_max:Number(form.daily_max.value), max_duration:Number(form.max_duration.value) * 60,
-    min_free_gb:Number(form.min_free_gb.value)});
+    min_free_gb:Number(form.min_free_gb.value), window_hours:Number(form.window_hours.value)});
 });
 $("#discovery-autopilot-channels").addEventListener("submit", event => {
   event.preventDefault();
@@ -341,8 +348,18 @@ function discoveryReviewClock() {
 }
 document.addEventListener("visibilitychange", discoveryReviewClock);
 
+function discoveryPilotLine(item) {
+  const pilot = item.pilot;
+  if (!pilot) return "";
+  if (pilot.job) return "Piloto: " + (discoveryPilotStates[pilot.job] || pilot.job) + (pilot.reason ? " · " + pilot.reason : "");
+  return "Por qué no entró al piloto: " + pilot.reason;
+}
+
 function discoveryOpen(item) {
   discovery.selected = item;
+  const pilotReason = $("#discovery-pilot-reason");
+  pilotReason.textContent = discoveryPilotLine(item);
+  pilotReason.hidden = !pilotReason.textContent;
   discovery.request = null;
   $("#discovery-review-title").textContent = item.title;
   $("#discovery-review-meta").textContent = item.channel_name + " · " + discoveryDate(item.published) + " · " + discoveryRights[item.rights];

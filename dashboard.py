@@ -901,7 +901,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(export_settings.Store(self.app.root).read())
             if parts == ["api", "content-discovery"]:
                 query = parse_qs(location.query, max_num_fields=12, keep_blank_values=True)
-                return self.send_json(self.app.discovery.browse({key: values[-1] for key, values in query.items()}))
+                found = self.app.discovery.browse({key: values[-1] for key, values in query.items()})
+                pilot = self.app.autopilot.reasons((item["channel"], item["id"]) for item in found["items"])
+                for item in found["items"]:
+                    item["pilot"] = pilot.get((item["channel"], item["id"]))
+                return self.send_json(found)
             if parts == ["api", "content-discovery", "sources"]:
                 return self.send_json({"sources": self.app.discovery.sources()})
             if parts == ["api", "content-discovery", "rules"]:

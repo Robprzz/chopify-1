@@ -10,8 +10,12 @@ import threading
 import studio_json
 import youtube_monitor
 
-DEFAULTS = {"enabled": False, "threshold": 90, "daily_max": 3, "max_duration": 7200, "min_free_gb": 20}
-LIMITS = {"threshold": (0, 100), "daily_max": (1, 50), "max_duration": (60, 6 * 3600), "min_free_gb": (1, 2000)}
+DEFAULTS = {"enabled": False, "threshold": 90, "daily_max": 3, "max_duration": 7200, "min_free_gb": 20,
+            "window_hours": 24}
+# The recent window stays far below the shortest content retention (3 days), so a video whose local
+# records were cleaned up can never become eligible again through the pilot.
+LIMITS = {"threshold": (0, 100), "daily_max": (1, 50), "max_duration": (60, 6 * 3600), "min_free_gb": (1, 2000),
+          "window_hours": (1, 48)}
 ATTEMPTS = 3                 # total attempts per video (probe or production): bounded, never loops
 BACKOFF = (60, 300)          # seconds before the 2nd and 3rd attempt
 EXCLUDED_LIVE = {"is_live", "is_upcoming", "post_live", "was_live"}
@@ -43,6 +47,11 @@ class Autopilot:
                 created_at REAL NOT NULL, updated_at REAL NOT NULL, next_try REAL NOT NULL DEFAULT 0,
                 PRIMARY KEY(channel,video), FOREIGN KEY(channel,video) REFERENCES videos(channel,id))""")
             db.execute("CREATE INDEX IF NOT EXISTS discovery_autopilot_work ON discovery_autopilot_jobs(state,created_at)")
+            # Latest reason why a recent video did not enter the pilot (additive; one row per video).
+            db.execute("""CREATE TABLE IF NOT EXISTS discovery_autopilot_decisions (
+                channel TEXT NOT NULL, video TEXT NOT NULL, code TEXT NOT NULL, reason TEXT NOT NULL,
+                score REAL, evaluated_at REAL NOT NULL, PRIMARY KEY(channel,video),
+                FOREIGN KEY(channel,video) REFERENCES videos(channel,id))""")
             db.execute("INSERT OR IGNORE INTO discovery_autopilot (id,settings,updated_at) VALUES (1,?,?)",
                        (studio_json.dumps(DEFAULTS), self.monitor.clock()))
 
@@ -83,7 +92,8 @@ class Autopilot:
             note = note.strip() or (old["pilot_note"] if not enabled else "")
             if enabled and not note:
                 raise ValueError("Describe la autorización de uso del canal para el piloto automático.")
-            authorized_at = (self.monitor.clock() if enabled and (not old["pilot"] or note != old["pilot_note"])
+            # Editing the note of a valid authorization only updates its text; eligibility is not reset.
+            authorized_at = (self.monitor.clock() if enabled and (not old["pilot"] or not old["pilot_authorized_at"])
                              else old["pilot_authorized_at"])
             db.execute("UPDATE channels SET pilot=?,pilot_note=?,pilot_authorized_at=? WHERE id=?",
                        (int(enabled), note, authorized_at, ident))
@@ -100,8 +110,37 @@ class Autopilot:
                 JOIN videos v ON v.channel=j.channel AND v.id=j.video ORDER BY j.created_at DESC LIMIT ?""", (limit,))
             return [dict(row, justification=json.loads(row["justification"])) for row in rows]
 
+    def decisions(self, limit=50):
+        """Why recent videos did not enter the pilot ("Por qué no entró")."""
+        with self.monitor.connect() as db:
+            rows = db.execute("""SELECT d.channel,d.video,d.code,d.reason,d.score,d.evaluated_at,v.title,v.published
+                FROM discovery_autopilot_decisions d JOIN videos v ON v.channel=d.channel AND v.id=d.video
+                LEFT JOIN discovery_autopilot_jobs j ON j.channel=d.channel AND j.video=d.video
+                WHERE j.video IS NULL ORDER BY d.evaluated_at DESC,v.published DESC LIMIT ?""", (limit,))
+            return [dict(row) for row in rows]
+
+    def reasons(self, keys):
+        """Pilot status per (channel, video): the job state or the recorded reason it did not enter."""
+        keys = list(keys)
+        if not keys:
+            return {}
+        result = {}
+        with self.monitor.connect() as db:
+            for channel, video in keys:
+                job = db.execute("SELECT state,error FROM discovery_autopilot_jobs WHERE channel=? AND video=?",
+                                 (channel, video)).fetchone()
+                if job:
+                    result[(channel, video)] = {"job": job["state"], "reason": job["error"]}
+                    continue
+                row = db.execute("SELECT code,reason FROM discovery_autopilot_decisions WHERE channel=? AND video=?",
+                                 (channel, video)).fetchone()
+                if row:
+                    result[(channel, video)] = {"job": None, "code": row["code"], "reason": row["reason"]}
+        return result
+
     def snapshot(self):
-        return {"settings": self.settings(), "channels": self.channels(), "jobs": self.jobs()}
+        return {"settings": self.settings(), "channels": self.channels(), "jobs": self.jobs(),
+                "decisions": self.decisions()}
 
     # ---- evaluation -----------------------------------------------------------------------
     def _status(self, db, message):
@@ -130,30 +169,70 @@ class Autopilot:
                 or db.execute("SELECT 1 FROM discovery_autopilot_jobs WHERE channel=? AND video=?",
                               (channel, video)).fetchone() is not None)
 
-    def _queue(self, db, settings, rules, channel, video, now, *, retroactive=False):
-        """Check per-video rules and queue. Returns (queued, reason)."""
+    @staticmethod
+    def _day(now):
+        return datetime.fromtimestamp(now, timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+    def _check(self, db, settings, rules, channel, video, now, *, today, window=True):
+        """Per-video rules. Returns (code, reason, score); code None means it may be queued."""
         item = self.discovery._video(db, channel, video)
         source = self.monitor._channel(db, channel)
-        if not source["pilot"] or not source["pilot_note"]:
-            return False, "El canal no tiene autorización registrada para el piloto."
-        review = self.discovery._review(db, channel, video)
-        if review["rights"] == "restricted":
-            return False, "El video está marcado con derechos restringidos."
-        if self._linked(db, channel, video, item):
-            return False, "El video ya tiene proyecto o vínculo con producción."
         score = self._score(db, rules, channel, video, int(now))
-        if score is None or score < settings["threshold"]:
-            return False, f"Puntuación {score if score is not None else 'sin evaluar'} por debajo del umbral {settings['threshold']}."
-        day = datetime.fromtimestamp(now, timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-        today = db.execute("SELECT count(*) FROM discovery_autopilot_jobs WHERE created_at>=?", (day,)).fetchone()[0]
+        if not source["pilot"] or not source["pilot_note"]:
+            return "unauthorized", "El canal no tiene autorización registrada para el piloto.", score
+        if self._linked(db, channel, video, item):
+            return "linked", "El video ya tiene proyecto o vínculo con producción.", score
+        if self.discovery._review(db, channel, video)["rights"] == "restricted":
+            return "restricted", "El video está marcado con derechos restringidos.", score
+        if window and not self._recent(item, settings, now):
+            return "window", (f"Fuera de la ventana de recientes: publicado hace más de "
+                              f"{settings['window_hours']} h."), score
+        if score is None:
+            return "unscored", (f"Puntuación sin evaluar (faltan datos); umbral {settings['threshold']}. "
+                                "Se reevalúa mientras esté dentro de la ventana."), score
+        if score < settings["threshold"]:
+            return "score", f"Puntuación {score} por debajo del umbral {settings['threshold']}.", score
         if today >= settings["daily_max"]:
-            return False, f"Se alcanzó el máximo diario de {settings['daily_max']} videos automáticos."
+            return "daily_max", f"Se alcanzó el máximo diario de {settings['daily_max']} videos automáticos.", score
+        return None, None, score
+
+    @staticmethod
+    def _recent(item, settings, now):
+        published = item["published"]
+        return published > 0 and now - settings["window_hours"] * 3600 <= published <= now + 3600
+
+    def _decide(self, db, channel, video, code, reason, score, now):
+        """Store the visible reason (only when it changed, so each cycle writes at most once per video)."""
+        if code is None:
+            db.execute("DELETE FROM discovery_autopilot_decisions WHERE channel=? AND video=?", (channel, video))
+            return
+        old = db.execute("SELECT code,reason,score FROM discovery_autopilot_decisions WHERE channel=? AND video=?",
+                         (channel, video)).fetchone()
+        if old is None or (old["code"], old["reason"], old["score"]) != (code, reason, score):
+            db.execute("""INSERT INTO discovery_autopilot_decisions VALUES (?,?,?,?,?,?)
+                ON CONFLICT(channel,video) DO UPDATE SET code=excluded.code,reason=excluded.reason,
+                score=excluded.score,evaluated_at=excluded.evaluated_at""", (channel, video, code, reason, score, now))
+
+    def _today(self, db, now):
+        return db.execute("SELECT count(*) FROM discovery_autopilot_jobs WHERE created_at>=?",
+                          (self._day(now),)).fetchone()[0]
+
+    def _queue(self, db, settings, rules, channel, video, now, *, retroactive=False):
+        """Check per-video rules and queue. Returns (code, reason, score); code None means queued."""
+        today = self._today(db, now)
+        code, reason, score = self._check(db, settings, rules, channel, video, now, today=today,
+                                          window=not retroactive)
+        if code is not None:
+            return code, reason, score
+        source = self.monitor._channel(db, channel)
+        review = self.discovery._review(db, channel, video)
         justification = {
             "score": score, "threshold": settings["threshold"],
             "rules": [f"puntuación {score} ≥ umbral {settings['threshold']}",
                       "canal autorizado para el piloto", "derechos no restringidos",
                       "sin proyecto ni vínculo previo", f"{today + 1} de {settings['daily_max']} automáticos hoy"]
-                     + (["solicitado explícitamente para un video anterior"] if retroactive else []),
+                     + (["solicitado explícitamente para un video anterior"] if retroactive
+                        else [f"publicado en las últimas {settings['window_hours']} h"]),
             "authorization": {"channel": channel, "note": source["pilot_note"],
                               "authorized_at": source["pilot_authorized_at"]},
             "pending_checks": [f"duración ≤ {settings['max_duration']} s", "no es directo ni estreno",
@@ -162,8 +241,9 @@ class Autopilot:
         db.execute("""INSERT INTO discovery_autopilot_jobs
             (channel,video,state,justification,retroactive,created_at,updated_at) VALUES (?,?,?,?,?,?,?)""",
                    (channel, video, "queued", studio_json.dumps(justification), int(retroactive), now, now))
+        db.execute("DELETE FROM discovery_autopilot_decisions WHERE channel=? AND video=?", (channel, video))
         self._note(db, channel, video, review, justification, now)
-        return True, None
+        return None, None, score
 
     def _note(self, db, channel, video, review, justification, now):
         """Record the automatic approval in the editorial justification shown in Discovery."""
@@ -179,23 +259,42 @@ class Autopilot:
                     review["revision"] + 1, now))
 
     def evaluate(self):
-        """Queue newly detected videos that satisfy every rule. Never retroactive."""
+        """Queue recent videos (published within the window) that satisfy every rule.
+
+        New and already discovered videos are considered alike, best score first and then the newest.
+        Each video is evaluated once per cycle; the reason it did not enter is stored and shown.
+        """
         now = self.monitor.clock()
         with self.monitor.connect(write=True) as db:
-            settings, row = self._row(db)
+            settings, _ = self._row(db)
             if not settings["enabled"]:
                 return 0
             rules = self.discovery._rules(db)
             self.discovery._index(db, rules)
-            candidates = db.execute("""SELECT v.channel,v.id FROM videos v JOIN channels c ON c.id=v.channel
+            since = now - settings["window_hours"] * 3600
+            recent = db.execute("""SELECT v.channel,v.id,v.published FROM videos v
                 LEFT JOIN discovery_autopilot_jobs j ON j.channel=v.channel AND j.video=v.id
-                WHERE c.pilot=1 AND j.video IS NULL AND v.project IS NULL AND v.detected_at IS NOT NULL
-                  AND v.detected_at>=? AND v.detected_at>=coalesce(c.pilot_authorized_at,9e18)
-                ORDER BY v.detected_at,v.published,v.channel,v.id""", (row["enabled_at"] or 9e18,)).fetchall()
+                WHERE j.video IS NULL AND v.published>=? AND v.published<=?""", (since, now + 3600)).fetchall()
+            ranked = sorted(((self._score(db, rules, row["channel"], row["id"], int(now)), row) for row in recent),
+                            key=lambda pair: (pair[0] is None, -(pair[0] or 0), -pair[1]["published"],
+                                              pair[1]["channel"], pair[1]["id"]))
             queued = 0
-            for candidate in candidates:
-                done, _ = self._queue(db, settings, rules, candidate["channel"], candidate["id"], now)
-                queued += done
+            for _, row in ranked:
+                code, reason, score = self._queue(db, settings, rules, row["channel"], row["id"], now)
+                if code is None:
+                    queued += 1
+                else:
+                    self._decide(db, row["channel"], row["id"], code, reason, score, now)
+            # Videos that left the window, or were detected recently but published earlier, show why.
+            for row in db.execute("""SELECT v.channel,v.id FROM videos v
+                    LEFT JOIN discovery_autopilot_jobs j ON j.channel=v.channel AND j.video=v.id
+                    LEFT JOIN discovery_autopilot_decisions d ON d.channel=v.channel AND d.video=v.id
+                    WHERE j.video IS NULL AND v.published<?
+                      AND ((d.video IS NOT NULL AND d.code!='window') OR (d.video IS NULL AND v.detected_at>=?))""",
+                                  (since, since)).fetchall():
+                self._decide(db, row["channel"], row["id"], "window",
+                             f"Fuera de la ventana de recientes: publicado hace más de {settings['window_hours']} h.",
+                             self._score(db, rules, row["channel"], row["id"], int(now)), now)
             return queued
 
     def request(self, channel, video):
@@ -207,8 +306,8 @@ class Autopilot:
                 raise ValueError("Activa el piloto automático antes de solicitarlo.")
             rules = self.discovery._rules(db)
             self.discovery._index(db, rules)
-            done, reason = self._queue(db, settings, rules, channel, video, now, retroactive=True)
-            if not done:
+            code, reason, _ = self._queue(db, settings, rules, channel, video, now, retroactive=True)
+            if code is not None:
                 raise ValueError(reason)
         return self.jobs()
 

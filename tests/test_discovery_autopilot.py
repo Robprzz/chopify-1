@@ -151,7 +151,11 @@ def test_daily_cap_and_next_day(world):
     world.detect(CHANNEL, [vid(n) for n in range(5)])
     assert world.pilot.evaluate() == 3
     assert world.pilot.evaluate() == 0
-    world.now[0] += 86400
+    reasons = {d["video"]: d["code"] for d in world.pilot.decisions()}
+    assert sorted(reasons.values()) == ["daily_max", "daily_max"]
+    world.now[0] += 12 * 3600  # next UTC day, still inside the 24 h window
+    world.now[0] = (world.now[0] // 86400 + 1) * 86400 + 60
+    world.pilot.settings({"window_hours": 48})
     assert world.pilot.evaluate() == 2
 
 
@@ -193,9 +197,9 @@ def test_switches_off(world):
     assert world.pilot.evaluate() == 0 and world.pilot.step() is None
 
 
-def test_not_retroactive_unless_explicitly_requested(world):
+def test_older_than_window_only_by_explicit_request(world):
     world.detect(CHANNEL, [vid(1)])
-    world.now[0] += 60
+    world.now[0] += 25 * 3600  # vid(1) is now older than the 24 h window
     world.enable()
     world.detect(CHANNEL, [vid(2)])
     assert world.pilot.evaluate() == 1 and set(world.jobs()) == {vid(2)}
@@ -382,11 +386,9 @@ def test_native_ui_autopilot_panel_status_and_cancel(tmp_path, chromium_page):
         channel.get_by_label("Nota de autorización (obligatoria)").fill("Licencia firmada 2026-12")
         channel.get_by_role("button", name="Guardar canal").click()
         expect(page.locator("#discovery-feedback")).to_have_text("Piloto actualizado.")
-        # Detected before activation: only an explicit request queues it.
-        assert app.autopilot.evaluate() == 0
+        # Published within the window: it is queued without pressing anything.
+        assert app.autopilot.evaluate() == 1
         page.get_by_role("tab", name="Descubrir").click()
-        page.locator(".discovery-video").first.get_by_role("button", name="Enviar al piloto").click()
-        expect(page.locator("#discovery-feedback")).to_have_text("Video enviado a la cola del piloto automático.")
         page.get_by_role("tab", name="Fuentes").click()  # the panel stays open across tabs
         jobs = page.locator("#discovery-autopilot-jobs")
         expect(jobs).to_contain_text("En cola")

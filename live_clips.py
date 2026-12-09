@@ -202,7 +202,7 @@ class LiveClipWriter:
                           layout=options["layout"], centers=options["centers"], camera_mode=options.get("camera_mode", "auto"),
                           caption=options["caption"], fit=options["fit"],
                           facecam_box=options["facecam_box"],
-                          facecam_height=options["facecam_height"], mark=mark, retain_for_repair=True,
+                          facecam_height=options["facecam_height"], mark=mark, retain_for_repair=True, allow_speaker=False,
                           signature_frame=frame, export_profile=options.get("export_profile", "quality"),
                           timeout=max(60, min(600, (end - start) * 8 + 60)),
                           transcript_info={"model": LIVE_TRANSCRIPT_MODEL if words else None,

@@ -1,0 +1,12 @@
+[
+  {
+    "name": "podcast-episodio-12-min-14",
+    "video": "C:/Anqora/proyectos/episodio-12/source.mp4",
+    "start": 854.0,
+    "duration": 45.0,
+    "words": "C:/Anqora/proyectos/episodio-12/words.json",
+    "pairs": [0.31, 0.69],
+    "turns": [[0.0, 7.4, 0], [7.6, 19.2, 1], [19.5, 45.0, 0]],
+    "_notes": "words: lista Whisper con start/end absolutos en la fuente (o ruta a JSON). turns: verdad anotada a mano, relativa al inicio del clip; slot 0 = rostro izquierdo, 1 = derecho. pairs es opcional: sin él se detectan con Smart Camera."
+  }
+]

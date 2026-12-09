@@ -83,7 +83,7 @@ def analysis(workdir, name, key, analyze, *, cache_empty=True):
 
     directory = Path(workdir).resolve()
     path = directory / f".render-{name}.json"
-    if name not in {"dimensions", "camera"} or path.is_symlink() or not directory.is_dir():
+    if name not in {"dimensions", "camera", "speaker"} or path.is_symlink() or not directory.is_dir():
         return analyze()
     stamp = digest([VERSION, key])
     try:

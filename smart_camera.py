@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 
-MODES = ("auto", "smart", "split", "stable")
+MODES = ("auto", "smart", "split", "stable", "speaker")
 class MotionError(ValueError):
     """An export failed an explicit visual or frame-clock requirement."""
 
@@ -172,14 +172,18 @@ def source_rate(source, start, timeout):
     return min(RATES, key=lambda rate: abs(float(rate) * step - 1)), "vfr"
 
 
-def freeze_spans(path, start, duration, timeout):
-    """Read-only low-resolution analysis at native PTS, without frame synthesis."""
+def freeze_spans(path, start, duration, timeout, prefix="", cwd=None):
+    """Read-only low-resolution analysis at native PTS, without frame synthesis.
+
+    ``prefix`` applies the same crop path as the export so a reference read of
+    the source matches what the output shows.
+    """
     result = project_cancel.run([
         "ffmpeg", "-nostdin", "-hide_banner", "-xerror", "-v", "info", "-threads", "2", "-ss", f"{start:.3f}",
         "-i", str(path), "-t", f"{duration:.3f}", "-an", "-sn", "-filter_threads", "1",
-        "-vf", "scale=160:90:flags=area,freezedetect=n=-50dB:d=0.6",
+        "-vf", prefix + "scale=160:90:flags=area,freezedetect=n=-50dB:d=0.6",
         "-f", "null", "-",
-    ], check=True, capture_output=True, encoding="utf-8", errors="replace",
+    ], check=True, capture_output=True, encoding="utf-8", errors="replace", **({"cwd": str(cwd)} if cwd else {}),
        timeout=min(timeout or 180, max(30, duration * 2 + 10)))
     spans, pending = [], None
     for kind, value in re.findall(r"freeze_(start|end):\s*([\d.]+)", result.stderr):
